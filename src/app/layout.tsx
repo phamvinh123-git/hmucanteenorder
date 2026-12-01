@@ -21,8 +21,8 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Đặt suất ăn - Căng tin ĐHYHN Thanh Hóa",
-  description: "Hệ thống đặt suất ăn căng tin Phân hiệu Đại học Y Hà Nội tại Thanh Hóa",
+  title: "Dịch vụ tổng hợp - Phân hiệu Đại học Y Hà Nội tại tỉnh Thanh Hóa",
+  description: "Dịch vụ tổng hợp Phân hiệu Đại học Y Hà Nội tại tỉnh Thanh Hóa: đặt suất ăn, đặt sân và các dịch vụ khác",
   icons: { icon: "/logo.webp" },
 };
 

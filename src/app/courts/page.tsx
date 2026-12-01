@@ -3,7 +3,7 @@ import AppShell from "@/components/AppShell";
 import { canAddCourts, canApproveCourts, canManageCourts, courtBookingMode } from "@/lib/courts";
 import CourtsApp from "./CourtsApp";
 
-export const metadata = { title: "Đặt sân - Phân hiệu ĐHYHN Thanh Hóa" };
+export const metadata = { title: "Đặt sân - Dịch vụ tổng hợp Phân hiệu" };
 
 // "Đặt sân": book a court slot. Students' bookings wait for the student union; the union and admins approve them.
 export default async function CourtsPage() {

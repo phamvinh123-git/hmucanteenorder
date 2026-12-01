@@ -4,7 +4,7 @@ import { requireUser } from "@/lib/guard";
 import { comingSoonFor, servicesFor } from "@/lib/services";
 import AppShell from "@/components/AppShell";
 
-export const metadata = { title: "Dịch vụ - Phân hiệu ĐHYHN Thanh Hóa" };
+export const metadata = { title: "Dịch vụ tổng hợp - Phân hiệu Đại học Y Hà Nội tại tỉnh Thanh Hóa" };
 
 // The home page: the ecosystem of services. Students and officers always see it (with what is coming); an account
 // that only has one service goes straight into it.

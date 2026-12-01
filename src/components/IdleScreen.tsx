@@ -142,8 +142,8 @@ export default function IdleScreen() {
         />
         <div className="[filter:drop-shadow(0_0_2px_#fff)_drop-shadow(0_0_8px_#fff)_drop-shadow(0_4px_6px_rgba(110,10,50,0.35))]">
           <AnimatedTitle
-            title="HMU THC Canteen"
-            subtitle="Hệ thống đặt ăn tại Canteen"
+            title="Dịch vụ tổng hợp"
+            subtitle="Phân hiệu Đại học Y Hà Nội tại tỉnh Thanh Hóa"
             fontClassName={titleFont.className}
             large
           />

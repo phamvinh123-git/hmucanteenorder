@@ -40,9 +40,9 @@ export default async function AppShell({
               height={44}
               className="h-10 w-10 flex-shrink-0 rounded-full object-cover bg-white animate-logo-glow logo-spin-hover"
             />
-            <span className="hidden leading-tight sm:block">
-              <span className="block text-sm font-bold text-red-700">Căng tin Phân hiệu</span>
-              <span className="block text-xs text-slate-500">ĐHYHN Thanh Hóa</span>
+            <span className="hidden max-w-[13.5rem] leading-tight sm:block">
+              <span className="block text-sm font-bold text-red-700">Dịch vụ tổng hợp</span>
+              <span className="block text-balance text-[11px] text-slate-500">Phân hiệu Đại học Y Hà Nội tại tỉnh Thanh Hóa</span>
             </span>
           </Link>
           <AppNav groups={groups} />

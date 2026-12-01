@@ -19,29 +19,35 @@ const ASSEMBLE_AFTER_MS = 2200;
 function Letters({ text, step }: { text: string; step: number }) {
   const chars = Array.from(text);
   const last = Math.max(chars.length - 1, 1);
+  // The letters of one word stay together, so a long line wraps only between words.
+  const words: number[][] = [[]];
+  chars.forEach((ch, i) => (ch === " " ? words.push([]) : words[words.length - 1].push(i)));
   return (
     <>
-      {chars.map((ch, i) =>
-        ch === " " ? (
-          <Fragment key={i}> </Fragment>
-        ) : (
-          <span
-            key={i}
-            className="letter-trot inline-block"
-            style={
-              {
-                color: mix(i / last),
-                animationDelay: `${(i * step).toFixed(3)}s`,
-                // Each letter starts somewhere to the left, tilted, and trots/hops into place.
-                "--sx": `${-Math.round(90 + rand(i, 1) * 260)}px`,
-                "--sr": `${Math.round((rand(i, 2) - 0.5) * 90)}deg`,
-              } as React.CSSProperties
-            }
-          >
-            {ch}
+      {words.map((word, w) => (
+        <Fragment key={w}>
+          {w > 0 && " "}
+          <span className="inline-block whitespace-nowrap">
+            {word.map((i) => (
+              <span
+                key={i}
+                className="letter-trot inline-block"
+                style={
+                  {
+                    color: mix(i / last),
+                    animationDelay: `${(i * step).toFixed(3)}s`,
+                    // Each letter starts somewhere to the left, tilted, and trots/hops into place.
+                    "--sx": `${-Math.round(90 + rand(i, 1) * 260)}px`,
+                    "--sr": `${Math.round((rand(i, 2) - 0.5) * 90)}deg`,
+                  } as React.CSSProperties
+                }
+              >
+                {chars[i]}
+              </span>
+            ))}
           </span>
-        ),
-      )}
+        </Fragment>
+      ))}
     </>
   );
 }
@@ -82,7 +88,7 @@ export default function AnimatedTitle({
       </h1>
       <p
         aria-label={subtitle}
-        className={`${fontClassName} mt-1 pb-1 font-bold uppercase tracking-wide ${large ? "text-lg sm:text-2xl" : "text-base sm:text-lg"}`}
+        className={`${fontClassName} mt-1 text-balance pb-1 font-bold uppercase tracking-wide ${large ? "text-lg sm:text-2xl" : "text-base sm:text-lg"}`}
       >
         {assembled ? <span className="title-gradient">{subtitle}</span> : <Letters text={subtitle} step={0.025} />}
       </p>
