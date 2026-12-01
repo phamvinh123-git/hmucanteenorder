@@ -3,6 +3,7 @@ import Image from "next/image";
 import AppNav, { MobileTabs, type NavGroup } from "./AppNav";
 import UserMenu from "./UserMenu";
 import IdleScreen from "./IdleScreen";
+import Brand from "./Brand";
 import { Role } from "@prisma/client";
 import { servicesFor } from "@/lib/services";
 import { ROLE_LABEL } from "@/lib/roles";
@@ -40,10 +41,7 @@ export default async function AppShell({
               height={44}
               className="h-10 w-10 flex-shrink-0 rounded-full object-cover bg-white animate-logo-glow logo-spin-hover"
             />
-            <span className="hidden max-w-[13.5rem] leading-tight sm:block">
-              <span className="block text-sm font-bold text-red-700">Dịch vụ tổng hợp</span>
-              <span className="block text-balance text-[11px] text-slate-500">Phân hiệu Đại học Y Hà Nội tại tỉnh Thanh Hóa</span>
-            </span>
+            <Brand />
           </Link>
           <AppNav groups={groups} />
           <div className="ml-auto">

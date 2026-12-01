@@ -35,8 +35,8 @@ export default async function LoginPage() {
           />
           {/* Letters trot in, then join into one red-to-blue line whose colours sweep left to right. */}
           <AnimatedTitle
-            title="Dịch vụ tổng hợp"
-            subtitle="Phân hiệu Đại học Y Hà Nội tại tỉnh Thanh Hóa"
+            title="HMU THC Canteen"
+            subtitle="Hệ thống đặt ăn tại Canteen"
             fontClassName={titleFont.className}
           />
         </div>

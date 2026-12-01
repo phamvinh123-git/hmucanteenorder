@@ -1,7 +1,7 @@
 import { requireUser } from "@/lib/guard";
 import AppShell from "@/components/AppShell";
 
-export const metadata = { title: "Giá vốn - Dịch vụ tổng hợp Phân hiệu" };
+export const metadata = { title: "Giá vốn - Căng tin ĐHYHN Thanh Hóa" };
 
 // "Giá vốn" (Cost Ly): the cost notebook, inside the canteen with the same login. Admins and canteen support only.
 export default async function CostlyPage() {
