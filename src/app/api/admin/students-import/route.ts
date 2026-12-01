@@ -34,14 +34,8 @@ export async function POST(req: NextRequest) {
   });
   // Who has ever registered meals at the canteen, to tell them apart from those who never have.
   const eaters = new Set((await prisma.mealRegistration.groupBy({ by: ["studentId"] })).map((r) => r.studentId));
-  const idByPhone = new Map(existing.map((u) => [u.phone.toUpperCase(), u.id]));
-  const idByCode = new Map(existing.flatMap((u) => (u.staffCode ? [[u.staffCode.toUpperCase(), u.id] as const] : [])));
-  const everOrdered = (p: { phone: string; code: string; action: string }) => {
-    if (p.action === "create" || p.action === "error") return false;
-    const id = idByPhone.get(p.phone) ?? idByCode.get(p.code) ?? idByPhone.get(p.code) ?? idByCode.get(p.phone);
-    return !!id && eaters.has(id);
-  };
   const plan = planImport(rows, existing, await nextOrderCode());
+  const everOrdered = (p: (typeof plan)[number]) => !!p.userId && eaters.has(p.userId);
   const count = (action: string) => plan.filter((p) => p.action === action).length;
   const summary = {
     create: count("create"),
@@ -49,6 +43,7 @@ export async function POST(req: NextRequest) {
     same: count("same"),
     error: count("error"),
     ordered: plan.filter(everOrdered).length,
+    samePhone: plan.filter((p) => p.matchedBy === "phone").length,
   };
 
   if (apply) {
@@ -87,6 +82,7 @@ export async function POST(req: NextRequest) {
       action: p.action,
       note: p.note,
       ordered: everOrdered(p),
+      matchedBy: p.matchedBy ?? null,
       added: p.action === "update" ? Object.keys(p.changes) : [],
     })),
   });

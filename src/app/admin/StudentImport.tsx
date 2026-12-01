@@ -18,7 +18,7 @@ type Part = Sheet & {
 
 type Result = {
   applied: boolean;
-  summary: { create: number; update: number; same: number; error: number; ordered: number };
+  summary: { create: number; update: number; same: number; error: number; ordered: number; samePhone: number };
   rows: {
     source: string;
     name: string;
@@ -30,11 +30,14 @@ type Result = {
     added: string[];
     /** Has registered meals at the canteen before. */
     ordered: boolean;
+    /** Recognised as an account already in the system by this. */
+    matchedBy: "phone" | "code" | null;
   }[];
 };
 
 const FIELDS: Field[] = ["code", "name", "familyName", "givenName", "phone", "className", "major"];
 const ADDED_LABEL: Record<string, string> = { staffCode: "mã SV", phone: "SĐT", major: "ngành", className: "năm học", classCode: "lớp", orderCode: "mã căn tin" };
+const matchLabel = (r: Result["rows"][number]) => (r.matchedBy === "phone" ? "Trùng SĐT" : r.matchedBy === "code" ? "Trùng mã SV" : "");
 const orderedLabel = (r: Result["rows"][number]) => (r.action === "error" ? "" : r.ordered ? "Đã từng đặt ăn" : "Chưa từng đặt ăn");
 const ACTION: Record<Result["rows"][number]["action"], { label: string; style: string }> = {
   create: { label: "Tạo mới", style: "bg-green-50 text-green-700" },
@@ -82,8 +85,8 @@ function rowsOf(parts: Part[]): ImportRow[] {
 function download(result: Result) {
   const quote = (v: string | number | null) => `"${String(v ?? "").replace(/"/g, '""')}"`;
   const lines = [
-    ["Mã căn tin", "Họ và tên", "Mã sinh viên", "Số điện thoại", "Kết quả", "Căng tin", "Ghi chú", "Dòng trong file"].map(quote).join(","),
-    ...result.rows.map((r) => [r.orderCode, r.name, r.code, r.phone, ACTION[r.action].label, orderedLabel(r), r.note, r.source].map(quote).join(",")),
+    ["Mã căn tin", "Họ và tên", "Mã sinh viên", "Số điện thoại", "Kết quả", "Đối chiếu", "Căng tin", "Ghi chú", "Dòng trong file"].map(quote).join(","),
+    ...result.rows.map((r) => [r.orderCode, r.name, r.code, r.phone, ACTION[r.action].label, matchLabel(r), orderedLabel(r), r.note, r.source].map(quote).join(",")),
   ];
   const url = URL.createObjectURL(new Blob(["﻿" + lines.join("\r\n")], { type: "text/csv;charset=utf-8" }));
   const a = document.createElement("a");
@@ -170,7 +173,10 @@ export default function StudentImport({ onDone }: { onDone?: () => void }) {
             <li>
               Sinh viên mới đăng nhập bằng <b>mã sinh viên hoặc số điện thoại</b>, mật khẩu <b>123</b>.
             </li>
-            <li>Số điện thoại hoặc mã đã có trong hệ thống: chỉ bổ sung thông tin còn thiếu, giữ nguyên mật khẩu và suất ăn.</li>
+            <li>
+              Rà soát theo <b>số điện thoại</b> trước (không trùng số nào thì mới xét mã sinh viên). Người đã có trong hệ thống chỉ được bổ sung
+              thông tin còn thiếu, giữ nguyên mật khẩu và suất ăn.
+            </li>
             <li>
               <b>Mã định danh căn tin</b> cấp tiếp theo thứ tự các dòng trong file (người đã có mã thì giữ mã cũ).
             </li>
@@ -284,7 +290,7 @@ export default function StudentImport({ onDone }: { onDone?: () => void }) {
                 tạo mới <b>{result.summary.create}</b>, bổ sung <b>{result.summary.update}</b>, đã có đủ <b>{result.summary.same}</b>, lỗi{" "}
                 <b>{result.summary.error}</b>
                 {result.summary.error > 0 && " (dòng lỗi bị bỏ qua, sửa trong file rồi nhập lại)"}. Trong đó <b>{result.summary.ordered}</b> người đã
-                từng đặt ăn ở căng tin.
+                từng đặt ăn ở căng tin, <b>{result.summary.samePhone}</b> người trùng số điện thoại với tài khoản có sẵn.
               </p>
               <div className="flex flex-wrap items-center gap-3 text-xs">
                 <label className="flex items-center gap-1.5 text-slate-600">
@@ -299,7 +305,7 @@ export default function StudentImport({ onDone }: { onDone?: () => void }) {
                 <table className="min-w-full text-xs">
                   <thead className="sticky top-0 bg-slate-50 text-left text-slate-500">
                     <tr>
-                      {["Mã căn tin", "Họ và tên", "Mã SV", "Số điện thoại", "Kết quả", "Căng tin", "Ghi chú"].map((h) => (
+                      {["Mã căn tin", "Họ và tên", "Mã SV", "Số điện thoại", "Kết quả", "Đối chiếu", "Căng tin", "Ghi chú"].map((h) => (
                         <th key={h} className="px-2 py-1.5 font-medium">
                           {h}
                         </th>
@@ -316,6 +322,7 @@ export default function StudentImport({ onDone }: { onDone?: () => void }) {
                         <td className="px-2 py-1">
                           <span className={`whitespace-nowrap rounded-full px-2 py-0.5 ${ACTION[r.action].style}`}>{ACTION[r.action].label}</span>
                         </td>
+                        <td className="whitespace-nowrap px-2 py-1 text-slate-600">{matchLabel(r)}</td>
                         <td className={`whitespace-nowrap px-2 py-1 ${r.ordered ? "font-semibold text-green-700" : "text-slate-400"}`}>{orderedLabel(r)}</td>
                         <td className="px-2 py-1 text-slate-500">
                           {r.added.length > 0 && `Thêm ${r.added.map((a) => ADDED_LABEL[a] ?? a).join(", ")}. `}

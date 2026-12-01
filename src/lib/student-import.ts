@@ -155,6 +155,9 @@ export type PlannedRow = {
   code: string;
   phone: string;
   orderCode: number | null;
+  /** The account already in the system this line belongs to, and what it was recognised by. */
+  userId?: string;
+  matchedBy?: "phone" | "code";
 } & (
   | { action: "create"; create: { name: string; phone: string; staffCode: string | null; major: string | null; className: string | null; classCode: string | null; orderCode: number }; note: string }
   | { action: "update"; id: string; changes: Changes; note: string }
@@ -163,17 +166,28 @@ export type PlannedRow = {
 );
 
 /**
- * Decides what to do with every line, in the order of the file. An account found by phone number or student code is
- * only completed (missing code, phone, major, class and canteen code are filled in; nothing that is there changes,
+ * Decides what to do with every line, in the order of the file. Accounts are recognised by phone number first (also
+ * one stored without its leading 0 or with +84), and only when no account has the number, by student code. An account
+ * found is only completed (missing code, phone, major, class and canteen code are filled in; nothing that is there changes,
  * nor does the password). New accounts and accounts without a canteen code get the next codes in file order.
  */
 export function planImport(rows: ImportRow[], existing: ExistingUser[], firstOrderCode: number): PlannedRow[] {
   type Entry = ExistingUser & { fromFile?: string };
   const byPhone = new Map<string, Entry>();
   const byCode = new Map<string, Entry>();
+  /** Numbers two accounts share once written the same way. */
+  const shared = new Map<string, string[]>();
   for (const u of existing) {
     byPhone.set(u.phone.toUpperCase(), u);
     if (u.staffCode) byCode.set(u.staffCode.toUpperCase(), u);
+  }
+  for (const u of existing) {
+    // A number saved in another form ("912345678", "+84912345678") is the same number.
+    const normal = u.phone === u.staffCode ? "" : cleanPhone(u.phone);
+    if (!normal || normal === u.phone) continue;
+    const other = byPhone.get(normal);
+    if (other) shared.set(normal, [...(shared.get(normal) ?? [other.name]), u.name]);
+    else byPhone.set(normal, u);
   }
   // Both columns are logins, so a value is taken when it is anyone's phone or code.
   const owner = (value: string) => byPhone.get(value) ?? byCode.get(value);
@@ -192,11 +206,9 @@ export function planImport(rows: ImportRow[], existing: ExistingUser[], firstOrd
     if (code && !CODE_RE.test(code)) return fail(`Mã sinh viên "${row.code.trim()}" không hợp lệ.`);
     if (!code && !phone) return fail("Thiếu cả mã sinh viên và số điện thoại.");
 
+    // The phone number decides; the student code is only looked at when no account has the number.
     const hitPhone = phone ? owner(phone) : undefined;
     const hitCode = code ? owner(code) : undefined;
-    if (hitPhone && hitCode && hitPhone !== hitCode) {
-      return fail(`Số điện thoại thuộc "${hitPhone.name}" nhưng mã sinh viên thuộc "${hitCode.name}".`);
-    }
     const target = hitPhone ?? hitCode;
     const major = matchMajor(row.major);
     const year = matchYear(row.className) || row.year || "";
@@ -222,13 +234,13 @@ export function planImport(rows: ImportRow[], existing: ExistingUser[], firstOrd
     if (target.fromFile) return fail(`Trùng số điện thoại hoặc mã với ${target.fromFile} trong file.`);
     if (target.role !== "STUDENT") return fail(`Số điện thoại hoặc mã đang thuộc tài khoản nhân viên/cán bộ "${target.name}".`);
     if (done.has(target.id)) return fail("Người này đã có ở một dòng phía trên trong file.");
-    if (code && target.staffCode && target.staffCode.toUpperCase() !== code) {
-      return fail(`Tài khoản "${target.name}" đã có mã sinh viên khác (${target.staffCode}).`);
-    }
     done.add(target.id);
 
+    const codeElsewhere = hitCode && hitCode !== target ? hitCode : null;
+    const otherCode = code && target.staffCode && target.staffCode.toUpperCase() !== code ? target.staffCode : null;
+
     const changes: Changes = {};
-    if (code && !target.staffCode) changes.staffCode = code;
+    if (code && !target.staffCode && !codeElsewhere) changes.staffCode = code;
     // A phone column holding the student code is only a stand-in for a missing number.
     if (phone && phone !== target.phone && !!target.staffCode && target.phone === target.staffCode) changes.phone = phone;
     if (major && !target.major) changes.major = major;
@@ -241,8 +253,23 @@ export function planImport(rows: ImportRow[], existing: ExistingUser[], firstOrd
 
     const notes: string[] = [];
     if (fold(target.name) !== fold(name)) notes.push(`Tên trong hệ thống là "${target.name}" (giữ nguyên).`);
-    if (phone && phone !== target.phone && !changes.phone) notes.push(`Giữ số điện thoại đang dùng: ${target.phone}.`);
-    const out = { ...base, orderCode: changes.orderCode ?? target.orderCode, note: notes.join(" ") };
+    if (codeElsewhere) notes.push(`Mã sinh viên ${code} đang thuộc tài khoản "${codeElsewhere.name}" nên không gán.`);
+    else if (otherCode) notes.push(`Giữ mã sinh viên đang có: ${otherCode}.`);
+    if (phone && phone !== target.phone && !changes.phone) {
+      notes.push(
+        hitPhone && cleanPhone(target.phone) === phone
+          ? `Số trong hệ thống đang lưu là "${target.phone}" (đăng nhập bằng đúng dạng đó).`
+          : `Giữ số điện thoại đang dùng: ${target.phone}.`,
+      );
+    }
+    if (shared.has(phone)) notes.push(`Có nhiều tài khoản cùng số này: ${shared.get(phone)!.join(", ")}.`);
+    const out = {
+      ...base,
+      orderCode: changes.orderCode ?? target.orderCode,
+      userId: target.id,
+      matchedBy: hitPhone ? ("phone" as const) : ("code" as const),
+      note: notes.join(" "),
+    };
     if (Object.keys(changes).length === 0) return { ...out, action: "same" };
     return { ...out, action: "update", id: target.id, changes };
   });
