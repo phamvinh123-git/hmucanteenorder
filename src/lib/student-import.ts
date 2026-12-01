@@ -131,7 +131,12 @@ export type ImportRow = {
   className: string;
   /** Study year (Y1-Y6) chosen for the whole list, used when the class name does not say it. */
   year?: string;
+  /** A "vừa làm vừa học" class: the student may order meals online. */
+  online?: boolean;
 };
+
+/** Does this text (a class name, a "Hệ đào tạo" cell, a sheet title) say work-and-study? */
+export const isWorkStudy = (text: string) => /(vua lam vua hoc|vua hoc vua lam|vlvh|vhvl)/.test(fold(text));
 
 export type ExistingUser = {
   id: string;
@@ -145,9 +150,11 @@ export type ExistingUser = {
   major: string | null;
   className: string | null;
   classCode: string | null;
+  selfOrder?: boolean;
 };
 
 export type Changes = {
+  selfOrder?: boolean;
   name?: string;
   /** A court booking account that turns out to be a student: it becomes one and keeps its court roles. */
   role?: "STUDENT";
@@ -170,7 +177,7 @@ export type PlannedRow = {
   userId?: string;
   matchedBy?: "phone" | "code";
 } & (
-  | { action: "create"; create: { name: string; phone: string; staffCode: string | null; major: string | null; className: string | null; classCode: string | null; orderCode: number }; note: string }
+  | { action: "create"; create: { name: string; phone: string; staffCode: string | null; major: string | null; className: string | null; classCode: string | null; orderCode: number; selfOrder?: boolean }; note: string }
   | { action: "update"; id: string; changes: Changes; note: string }
   | { action: "same"; note: string }
   | { action: "error"; note: string }
@@ -234,6 +241,7 @@ export function planImport(rows: ImportRow[], existing: ExistingUser[], firstOrd
         major: major || null,
         className: major && year && classLevelsFor(major).includes(year) ? year : null,
         classCode: classCode || null,
+        ...(row.online ? { selfOrder: true } : {}),
         orderCode: next++,
       };
       const entry: Entry = { id: "", role: "STUDENT", ...create, fromFile: row.source };
@@ -271,6 +279,7 @@ export function planImport(rows: ImportRow[], existing: ExistingUser[], firstOrd
     const majorNow = target.major ?? changes.major ?? null;
     if (year && !target.className && majorNow && isMajor(majorNow) && classLevelsFor(majorNow).includes(year)) changes.className = year;
     if (classCode && !target.classCode) changes.classCode = classCode;
+    if (row.online && !target.selfOrder) changes.selfOrder = true;
     if (target.orderCode == null) changes.orderCode = next++;
     if (changes.staffCode) byCode.set(changes.staffCode, target);
     if (changes.phone) byPhone.set(changes.phone, target);

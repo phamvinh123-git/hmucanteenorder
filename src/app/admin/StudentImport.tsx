@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { parseDelimited, readXlsx, type Sheet } from "@/lib/read-sheet";
-import { FIELD_LABEL, guessColumns, matchMajor, matchYear, type Columns, type Field, type ImportRow } from "@/lib/student-import";
+import { FIELD_LABEL, guessColumns, isWorkStudy, matchMajor, matchYear, type Columns, type Field, type ImportRow } from "@/lib/student-import";
 import { classLevelsFor, MAJORS } from "@/lib/student-info";
 
 /** One sheet of the file with the choices made for it. */
@@ -14,6 +14,8 @@ type Part = Sheet & {
   /** Used for the lines that have no major / class of their own. */
   major: string;
   className: string;
+  /** A work-and-study list: its students may order meals online. */
+  online: boolean;
 };
 
 type Result = {
@@ -36,7 +38,7 @@ type Result = {
 };
 
 const FIELDS: Field[] = ["code", "name", "familyName", "givenName", "phone", "className", "major"];
-const ADDED_LABEL: Record<string, string> = { name: "tên mới", role: "vai trò sinh viên", staffCode: "mã SV", phone: "SĐT", major: "ngành", className: "năm học", classCode: "lớp", orderCode: "mã căn tin" };
+const ADDED_LABEL: Record<string, string> = { selfOrder: "quyền đăng ký ăn online", name: "tên mới", role: "vai trò sinh viên", staffCode: "mã SV", phone: "SĐT", major: "ngành", className: "năm học", classCode: "lớp", orderCode: "mã căn tin" };
 const matchLabel = (r: Result["rows"][number]) => (r.matchedBy === "phone" ? "Trùng SĐT" : r.matchedBy === "code" ? "Trùng mã SV" : "");
 const orderedLabel = (r: Result["rows"][number]) => (r.action === "error" ? "" : r.ordered ? "Đã từng đặt ăn" : "Chưa từng đặt ăn");
 const ACTION: Record<Result["rows"][number]["action"], { label: string; style: string }> = {
@@ -53,7 +55,10 @@ function partOf(sheet: Sheet): Part {
   const title = [sheet.name, ...sheet.rows.slice(0, Math.max(header, 0)).map((r) => r.join(" "))].join(" ");
   const major = matchMajor(title);
   const year = matchYear(title);
-  return { ...sheet, use: header >= 0, header, columns, major, className: major && classLevelsFor(major).includes(year) ? year : "" };
+  // "Vừa làm vừa học" shows in the sheet's name or title, or in a column such as "Hệ đào tạo".
+  const marked = sheet.rows.slice(header + 1).filter((r) => r.some((c) => isWorkStudy(c))).length;
+  const online = isWorkStudy(title) || marked > (sheet.rows.length - header - 1) / 2;
+  return { ...sheet, use: header >= 0, header, columns, major, className: major && classLevelsFor(major).includes(year) ? year : "", online };
 }
 
 function rowsOf(parts: Part[]): ImportRow[] {
@@ -76,6 +81,7 @@ function rowsOf(parts: Part[]): ImportRow[] {
             major: get("major") || p.major,
             className: get("className"),
             year: p.className,
+            online: p.online || cells.some((c) => isWorkStudy(c)),
           },
         ];
       }),
@@ -258,6 +264,12 @@ export default function StudentImport({ onDone }: { onDone?: () => void }) {
                     </select>
                   </label>
                 </div>
+              )}
+              {p.use && p.header >= 0 && (
+                <label className="mt-2 flex items-center gap-2 text-xs font-medium text-slate-700">
+                  <input type="checkbox" checked={p.online} onChange={(e) => change(i, { online: e.target.checked })} className="h-4 w-4 accent-red-600" />
+                  Danh sách <b>vừa làm vừa học</b>: sinh viên được tự đăng ký suất ăn online (không qua căng tin)
+                </label>
               )}
             </div>
           ))}

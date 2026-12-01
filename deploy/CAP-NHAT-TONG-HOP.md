@@ -38,6 +38,7 @@ Script tự làm: lấy mã mới, `npm ci --include=dev`, `prisma generate`, `p
 | `20261129000000_club_captain_role` | Vai trò Đội trưởng CLB |
 | `20261129000100_captain_sports` | Môn mà đội trưởng phụ trách |
 | `20261201000000_student_class_code` | Tên lớp của sinh viên theo danh sách |
+| `20261201000100_self_order` | Đăng ký suất ăn online của lớp vừa làm vừa học |
 
 Các thay đổi chỉ thêm cột, bảng, giá trị mới, không xóa dữ liệu cũ.
 
@@ -60,6 +61,7 @@ Cả hai chạy ngầm ở lần truy cập đầu tiên sau khi khởi động,
 - **Tạo sân nếu chưa có:** `node prisma/seed-courts.mjs` (chỉ xem), rồi `node prisma/seed-courts.mjs --apply`. Tạo cầu lông 1-2, bóng bàn 1-3, bóng đá, bóng rổ với 3 ca 17h-18h, 18h-19h, 19h-20h. Chạy lại không sinh trùng.
 - **Cấp quyền đội trưởng:** **Admin > Tài khoản > Phân quyền**, tích **Đội trưởng CLB** và chọn môn. Sân cầu lông, bóng bàn, bóng rổ chỉ đội trưởng nộp đơn được, Liên chi đoàn duyệt.
 - **Cấp tài khoản sinh viên cả lớp:** **Admin > Tài khoản > Nhập danh sách sinh viên**, chọn file Excel, **Xem trước** rồi **Nhập**. Đăng nhập bằng mã sinh viên hoặc số điện thoại, mật khẩu 123. Lưu ý: nút **Reset toàn bộ sinh viên** ở Bán hàng chuyển cả các tài khoản này vào lưu trữ.
+- **Lớp vừa làm vừa học:** nhập file danh sách với ô **vừa làm vừa học** được tích (hoặc bấm **Cho đăng ký online** ở từng tài khoản). Sinh viên tự tích ngày, bữa (30.000đ hoặc 40.000đ); hủy đúng giờ không tính tiền. Căng tin thu tiền theo mục **Đăng ký online** trong **Báo cáo**.
 - **Gán người duyệt:** vào **Admin > Tài khoản > Phân quyền**, tích vai trò **Liên chi đoàn** cho các bạn duyệt sân; tích **Quản lý sân** rồi chọn người quản lý riêng cho sân bóng đá ở tab **Quản lý sân** của Đặt sân.
 - **Giá vốn:** `node prisma/seed-giavon.mjs --apply` (thêm `--reset` nếu muốn làm lại từ đầu), rồi nhập giá nguyên liệu. Chuyển dữ liệu Cost Ly cũ theo `deploy/CHUYEN-COST-LY.md`.
 

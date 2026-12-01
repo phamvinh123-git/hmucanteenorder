@@ -46,6 +46,7 @@ const ACTION_LABEL: Record<string, string> = {
   CANCEL_SESSIONS_BULK: "Hủy nhiều buổi ăn",
   CLOSE_MEAL_DAY: "Hủy cơm cả ngày (trường nghỉ)",
   IMPORT_STUDENTS: "Nhập danh sách sinh viên",
+  SELF_ORDER: "Sinh viên tự đăng ký suất ăn online",
   RESTORE_SESSIONS_BULK: "Khôi phục nhiều buổi ăn",
   BULK_PICKUP: "Tích/bỏ tích đã lấy hàng loạt",
   MOVE_SESSION: "Đổi ngày buổi ăn",

@@ -30,6 +30,8 @@ type SessionDTO = {
   /** Whether that make-up meal can still be taken back: ok, already used or cancelled, or removed by staff. */
   compensationState: "ok" | "used" | "removed" | null;
   mealPattern: MealPattern;
+  /** Ordered online by the student: cancelling it adds no make-up meal. */
+  online?: boolean;
 };
 
 const MEAL_LABEL: Record<MealType, string> = { LUNCH: "Trưa", DINNER: "Tối" };
@@ -85,10 +87,13 @@ export default function StudentDashboard({
   studentName,
   orderCode,
   sessions: initialSessions,
+  selfOrder = false,
 }: {
   studentName: string;
   orderCode: number | null;
   sessions: SessionDTO[];
+  /** Orders meals online (vừa làm vừa học). */
+  selfOrder?: boolean;
 }) {
   const [sessions, setSessions] = useState(initialSessions);
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -155,7 +160,7 @@ export default function StudentDashboard({
         const next = prev.map((s) =>
           s.id === id ? { ...s, status: "CANCELLED" as SessionStatus, hasCompensation: true, compensationState: "ok" as const } : s,
         );
-        next.push({
+        if (data.newSession) next.push({
           id: data.newSession.id,
           date: data.newSession.date,
           mealType: data.newSession.mealType,
@@ -244,12 +249,12 @@ export default function StudentDashboard({
       setSessions((prev) => {
         let next = [...prev];
         for (const d of done) {
-          if (multi === "cancel" && d.newSession) {
+          if (multi === "cancel") {
             const source = next.find((x) => x.id === d.id);
             next = next.map((x) =>
               x.id === d.id ? { ...x, status: "CANCELLED" as SessionStatus, hasCompensation: true, compensationState: "ok" as const } : x,
             );
-            next.push({
+            if (d.newSession) next.push({
               id: d.newSession.id,
               date: d.newSession.date,
               mealType: d.newSession.mealType,
@@ -376,7 +381,7 @@ export default function StudentDashboard({
             </p>
           </div>
         </div>
-        {lowMeal && (
+        {lowMeal && !selfOrder && (
           <p className="relative mt-4 rounded-xl bg-amber-400/90 px-4 py-2 text-sm font-medium text-amber-950 animate-pop-in">
             Bạn sắp hết suất ăn, vui lòng liên hệ bộ phận bán hàng để đăng ký thêm.
           </p>
@@ -627,7 +632,7 @@ export default function StudentDashboard({
         </div>
         {multi === "cancel" && (
           <p className="mb-3 rounded-xl bg-red-50 px-4 py-2 text-xs text-red-700">
-            Bấm vào các bữa muốn hủy. Mỗi bữa hủy sẽ được bù 1 buổi ở cuối lịch. Bữa đã quá giờ chốt không chọn được.
+            Bấm vào các bữa muốn hủy. Mỗi bữa hủy của gói sẽ được bù 1 buổi ở cuối lịch (bữa tự đăng ký online thì hủy là bỏ, không tính tiền). Bữa đã quá giờ chốt không chọn được.
           </p>
         )}
         {upcoming.length === 0 && (

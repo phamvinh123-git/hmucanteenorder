@@ -41,9 +41,11 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     await logActivity(
       session.userId,
       "CANCEL_SESSION",
-      `${isOwner ? "" : "Hủy hộ sinh viên: "}Hủy buổi ăn ngày ${localDateKey(target.date)} (${target.mealType}), tự động thêm buổi ${localDateKey(
-        result.newSession.date,
-      )} (${result.newSession.mealType})`,
+      `${isOwner ? "" : "Hủy hộ sinh viên: "}Hủy buổi ăn ngày ${localDateKey(target.date)} (${target.mealType}), ${
+        result.newSession
+          ? `tự động thêm buổi ${localDateKey(result.newSession.date)} (${result.newSession.mealType})`
+          : "suất tự đăng ký online (không bù)"
+      }`,
     );
     return NextResponse.json({ ok: true, newSession: result.newSession });
   } catch (err) {

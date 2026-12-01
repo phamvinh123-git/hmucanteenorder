@@ -56,7 +56,7 @@ export async function GET(req: NextRequest) {
   // renewing — "new" means this is the very first registration that student ever had.
   // (Officers order week by week, so "new" and "renewal" only apply to students.)
   const regsInRange = await prisma.mealRegistration.findMany({
-    where: { createdAt: { gte: start, lte: end }, student: { role: "STUDENT" } },
+    where: { createdAt: { gte: start, lte: end }, selfOrder: false, student: { role: "STUDENT" } },
     select: {
       id: true,
       studentId: true,
@@ -158,8 +158,42 @@ export async function GET(req: NextRequest) {
       return a.name.localeCompare(b.name, "vi");
     });
 
+  // Meals ordered online in this range (by meal day, cancelled ones left out): what the canteen has to collect.
+  const onlineMeals =
+    group === "OFFICER"
+      ? []
+      : await prisma.mealSession.findMany({
+          where: { date: { gte: start, lte: end }, status: { not: "CANCELLED" }, registration: { selfOrder: true } },
+          select: {
+            studentId: true,
+            price: true,
+            student: { select: { name: true, phone: true, staffCode: true, orderCode: true, major: true, className: true, classCode: true } },
+          },
+        });
+  type OnlineRow = {
+    studentId: string;
+    name: string;
+    phone: string;
+    staffCode: string | null;
+    orderCode: number | null;
+    major: string | null;
+    className: string | null;
+    meals: number;
+    amount: number;
+  };
+  const onlineBy = new Map<string, OnlineRow>();
+  for (const m of onlineMeals) {
+    const { classCode, className, ...who } = m.student;
+    const row = onlineBy.get(m.studentId) ?? { studentId: m.studentId, ...who, className: classCode ?? className, meals: 0, amount: 0 };
+    row.meals += 1;
+    row.amount += m.price;
+    onlineBy.set(m.studentId, row);
+  }
+  const online = Array.from(onlineBy.values()).sort((a, b) => (a.orderCode ?? 1e9) - (b.orderCode ?? 1e9) || a.name.localeCompare(b.name, "vi"));
+
   return NextResponse.json({
     range,
+    online,
     group,
     start: start.toISOString(),
     end: end.toISOString(),

@@ -22,6 +22,7 @@ import {
   openWeekMondays,
   registrationDeadline,
 } from "@/lib/officer-rules";
+import { syncSelfOrderTotal } from "@/lib/self-order";
 
 export {
   LUNCH_CUTOFF_HOUR,
@@ -206,6 +207,13 @@ export async function cancelSessionAndExtend(sessionId: string, opts: { bypassDe
     }
   }
 
+  // A meal the student ordered online is just dropped: nothing is owed, so there is no make-up meal.
+  if (session.registration.selfOrder) {
+    const cancelled = await prisma.mealSession.update({ where: { id: sessionId }, data: { status: "CANCELLED", cancelledAt: new Date() } });
+    await syncSelfOrderTotal(session.registrationId);
+    return { cancelled, newSession: null };
+  }
+
   const studentSlots = await prisma.mealSession.findMany({
     where: { studentId: session.studentId },
     select: { date: true, mealType: true, status: true, note: true },
@@ -265,7 +273,7 @@ export async function restoreSession(
 ) {
   const session = await prisma.mealSession.findUniqueOrThrow({
     where: { id: sessionId },
-    include: { compensatedBy: true },
+    include: { compensatedBy: true, registration: { select: { selfOrder: true } } },
   });
 
   // A meal staff took out (or a package trim dropped) has no make-up to give back: undoing it just puts it back.
@@ -283,6 +291,18 @@ export async function restoreSession(
     if (!check.ok) {
       throw new Error(check.reason ?? "Không thể khôi phục buổi ăn này.");
     }
+  }
+
+  // An online meal had no make-up: it simply comes back, if the slot is still free.
+  if (session.registration.selfOrder) {
+    const taken = await prisma.mealSession.findFirst({
+      where: { studentId: session.studentId, date: session.date, mealType: session.mealType, status: { not: "CANCELLED" }, id: { not: session.id } },
+      select: { id: true },
+    });
+    if (taken) throw new Error("Ngày và bữa này đã có một suất khác.");
+    const restored = await prisma.mealSession.update({ where: { id: sessionId }, data: { status: "SCHEDULED", cancelledAt: null } });
+    await syncSelfOrderTotal(session.registrationId);
+    return { restored, removedCompensationId: undefined, swapped: false };
   }
 
   // The make-up meal may itself have been cancelled by the student (which added another make-up meal after it):
@@ -675,6 +695,11 @@ export async function registrationBalances(registrations: { id: string; totalSes
   return result;
 }
 
+/** Package tools (make-ups, trimming, repricing) make no sense for meals the student ticks online. */
+function assertPackage(registration: { selfOrder: boolean }) {
+  if (registration.selfOrder) throw new Error("Đây là suất sinh viên tự đăng ký online: chỉ hủy hoặc khôi phục từng bữa trong Lịch buổi ăn.");
+}
+
 const dayLabel = (d: Date) => localDateKey(d).split("-").reverse().join("/");
 
 /**
@@ -690,6 +715,7 @@ const dayLabel = (d: Date) => localDateKey(d).split("-").reverse().join("/");
  */
 export async function reconcileRegistration(registrationId: string) {
   const registration = await prisma.mealRegistration.findUniqueOrThrow({ where: { id: registrationId } });
+  assertPackage(registration);
   const balance = (await registrationBalances([registration])).get(registration.id)!;
   const none = { added: 0, trimmed: 0, slots: [] as { date: Date; mealType: MealType }[] };
   if (balance.missing === 0) throw new Error("Gói này đã khớp số buổi, không cần chỉnh.");
@@ -848,6 +874,7 @@ export async function updateRegistrationPackage(params: {
 }) {
   const summary: string[] = [];
   const before = await prisma.mealRegistration.findUniqueOrThrow({ where: { id: params.registrationId } });
+  assertPackage(before);
   if (params.mealPattern && params.mealPattern !== before.mealPattern) {
     const r = await changeMealPattern(before.id, params.mealPattern, params.patternFrom ?? new Date());
     summary.push(`đổi bữa ${PATTERN_NAME[before.mealPattern]} → ${PATTERN_NAME[params.mealPattern]} (xếp lại ${r.moved} buổi sắp tới)`);
@@ -1008,7 +1035,7 @@ export async function auditSystem(): Promise<SystemAudit> {
 
   const [registrations, sessions] = await Promise.all([
     prisma.mealRegistration.findMany({
-      where: { studentId: { in: ids } },
+      where: { studentId: { in: ids }, selfOrder: false },
       select: { id: true, studentId: true, startDate: true, totalSessions: true },
     }),
     prisma.mealSession.findMany({
@@ -1219,6 +1246,7 @@ async function lastUpcomingSession(studentId: string, exceptId?: string) {
  */
 export async function addCancelledWithMakeup(params: { registrationId: string; date: Date; mealType: MealType }) {
   const registration = await prisma.mealRegistration.findUniqueOrThrow({ where: { id: params.registrationId } });
+  assertPackage(registration);
   const day = startOfDay(params.date);
 
   const studentSlots = await prisma.mealSession.findMany({
@@ -1281,6 +1309,7 @@ export async function addCancelledWithMakeup(params: { registrationId: string; d
  */
 export async function recordMissedSession(params: { registrationId: string; date: Date; mealType: MealType }) {
   const registration = await prisma.mealRegistration.findUniqueOrThrow({ where: { id: params.registrationId } });
+  assertPackage(registration);
 
   const day = startOfDay(params.date);
   if (day.getTime() > startOfDay(new Date()).getTime()) {

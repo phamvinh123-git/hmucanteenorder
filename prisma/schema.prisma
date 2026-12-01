@@ -60,6 +60,8 @@ model User {
   className         String?
   /// The class as written in the imported list, e.g. "BSYK K6".
   classCode         String?
+  /// A "vừa làm vừa học" student who orders meals online, without the canteen.
+  selfOrder         Boolean  @default(false)
   /// Fixed login code, upper case: the "mã cán bộ" of an OFFICER or the "mã sinh viên" of a STUDENT, imported
   /// with the lists and never edited by the person. It is a second way to log in; `phone` stays the officer's own, editable
   /// number (set equal to the code as a placeholder until they enter one).
@@ -172,6 +174,8 @@ model CostDocument {
 }
 
 model MealRegistration {
+  /// Meals ticked online by the student: no make-up when cancelled, paid later from the report.
+  selfOrder     Boolean      @default(false)
   id            String       @id @default(cuid())
   studentId     String
   student       User         @relation("StudentRegistrations", fields: [studentId], references: [id])

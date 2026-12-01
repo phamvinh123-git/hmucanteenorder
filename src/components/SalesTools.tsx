@@ -20,6 +20,8 @@ type StudentRow = {
   major: string | null;
   className: string | null;
   classCode: string | null;
+  everOrdered: boolean;
+  selfOrder: boolean;
   mustChangePassword: boolean;
   active: boolean;
   remaining: number;
@@ -851,7 +853,7 @@ export default function SalesTools({ canResetAll = false }: { canResetAll?: bool
       (!lowMealOnly || s.lowMeal) &&
       (!mismatchOnly || s.missing !== 0) &&
       (priceFilter === "ALL" || s.latestRegistration?.pricePerMeal === priceFilter) &&
-      (!!q || group === "all" || (group === "never") === (s.latestRegistration === null)) &&
+      (!!q || group === "all" || (group === "never") === !s.everOrdered) &&
       (!q ||
         foldText(s.name).includes(q) ||
         s.phone.includes(search.trim()) ||
@@ -859,7 +861,7 @@ export default function SalesTools({ canResetAll = false }: { canResetAll?: bool
         foldText(s.classCode ?? "").includes(q) ||
         String(s.orderCode ?? "") === search.trim()),
   );
-  const withoutMeals = students.filter((s) => s.latestRegistration === null).length;
+  const withoutMeals = students.filter((s) => !s.everOrdered).length;
 
   // Slots (day + meal) of the open student that hold more than one live meal: a double booking to fix.
   const slotId = (x: { date: string; mealType: string }) => `${new Date(x.date).toDateString()}|${x.mealType}`;
@@ -1616,7 +1618,9 @@ export default function SalesTools({ canResetAll = false }: { canResetAll?: bool
                       </span>
                     </span>
                   ) : (
-                    <span className="whitespace-nowrap rounded-full bg-slate-100 px-2 py-0.5 text-xs text-slate-500">Chưa từng đặt ăn</span>
+                    <span className="whitespace-nowrap rounded-full bg-slate-100 px-2 py-0.5 text-xs text-slate-500">
+                      {s.everOrdered ? "Tự đăng ký online" : s.selfOrder ? "Được đăng ký online" : "Chưa từng đặt ăn"}
+                    </span>
                   )}
                 </div>
                 <div className={`text-sm font-medium whitespace-nowrap xl:text-right ${s.lowMeal ? "text-red-600" : "text-slate-700"}`}>

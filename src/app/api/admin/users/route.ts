@@ -55,6 +55,7 @@ export async function GET() {
       extraRoles: true,
       captainSports: true,
       classCode: true,
+      selfOrder: true,
       isOfficer: true,
       department: true,
       autoRegister: true,

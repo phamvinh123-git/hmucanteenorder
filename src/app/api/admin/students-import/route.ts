@@ -9,7 +9,7 @@ import { logActivity } from "@/lib/log";
 const text = z.string().max(200);
 const schema = z.object({
   rows: z
-    .array(z.object({ source: text, name: text, code: text, phone: text, major: text, className: text, year: text.optional() }))
+    .array(z.object({ source: text, name: text, code: text, phone: text, major: text, className: text, year: text.optional(), online: z.boolean().optional() }))
     .min(1, "Danh sách trống.")
     .max(4000, "Mỗi lần nhập tối đa 4000 dòng."),
   // false: only report what would happen.
@@ -42,6 +42,7 @@ export async function POST(req: NextRequest) {
       major: true,
       className: true,
       classCode: true,
+      selfOrder: true,
     },
   });
   // Who has ever registered meals at the canteen, to tell them apart from those who never have.

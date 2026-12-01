@@ -32,12 +32,25 @@ type RegistrationRow = {
   createdAt: string;
 };
 
+type OnlineRow = {
+  studentId: string;
+  name: string;
+  phone: string;
+  staffCode: string | null;
+  orderCode: number | null;
+  major: string | null;
+  className: string | null;
+  meals: number;
+  amount: number;
+};
+
 type ReportResponse = {
   start: string;
   end: string;
   rows: ReportRow[];
   newRegistrations: RegistrationRow[];
   renewals: RegistrationRow[];
+  online: OnlineRow[];
   summary: {
     totalStudents: number;
     studentCount: number;
@@ -125,6 +138,7 @@ export default function ReportView() {
   const rows = data?.rows.filter(matchesSearch);
   const newRegistrations = data?.newRegistrations.filter(matchesSearch);
   const renewals = data?.renewals.filter(matchesSearch);
+  const online = data?.online?.filter(matchesSearch) ?? [];
 
   return (
     <div className="space-y-6">
@@ -303,6 +317,7 @@ export default function ReportView() {
 
           {!isOfficer && (
           <>
+          {online.length > 0 && <OnlineMoney rows={online} />}
           <div id="report-new-registrations" className="scroll-mt-4 animate-rise-in print:break-before-page" style={{ animationDelay: "160ms" }}>
             <p className="mb-2 text-sm font-semibold text-slate-700">
               Sinh viên mới đăng ký ({newRegistrations?.length ?? 0})
@@ -352,6 +367,64 @@ function RegistrationList({ rows, emptyLabel }: { rows: RegistrationRow[] | unde
           </span>
         </div>
       ))}
+    </div>
+  );
+}
+
+/** Meals ordered online (vừa làm vừa học) in the range: what is to be collected from each student. */
+function OnlineMoney({ rows }: { rows: OnlineRow[] }) {
+  const meals = rows.reduce((sum, r) => sum + r.meals, 0);
+  const amount = rows.reduce((sum, r) => sum + r.amount, 0);
+
+  function download() {
+    const quote = (v: string | number | null) => `"${String(v ?? "").replace(/"/g, '""')}"`;
+    const lines = [
+      ["Mã căn tin", "Họ và tên", "Mã sinh viên", "Số điện thoại", "Lớp", "Số bữa", "Thành tiền"].map(quote).join(","),
+      ...rows.map((r) => [r.orderCode, r.name, r.staffCode, r.phone, r.className, r.meals, r.amount].map(quote).join(",")),
+    ];
+    const url = URL.createObjectURL(new Blob(["\uFEFF" + lines.join("\r\n")], { type: "text/csv;charset=utf-8" }));
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "tien-an-dang-ky-online.csv";
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
+  return (
+    <div className="animate-rise-in rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="text-sm font-semibold text-slate-700">
+          Đăng ký online (vừa làm vừa học): {rows.length} sinh viên, {meals} bữa, cần thu <span className="text-red-700">{currency.format(amount)}</span>
+        </h2>
+        <button onClick={download} className="text-xs font-semibold text-red-700 underline print:hidden">
+          Tải CSV để thu tiền
+        </button>
+      </div>
+      <div className="mt-2 overflow-x-auto">
+        <table className="min-w-full text-sm">
+          <thead>
+            <tr className="border-b border-slate-100 text-left text-xs text-slate-500">
+              {["Mã căn tin", "Họ và tên", "Mã SV", "Lớp", "Số bữa", "Thành tiền"].map((h) => (
+                <th key={h} className="py-1.5 pr-4 font-medium">
+                  {h}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((r) => (
+              <tr key={r.studentId} className="border-b border-slate-50">
+                <td className="py-1.5 pr-4 font-mono">{r.orderCode ?? "—"}</td>
+                <td className="py-1.5 pr-4">{r.name}</td>
+                <td className="py-1.5 pr-4 font-mono">{r.staffCode ?? "—"}</td>
+                <td className="py-1.5 pr-4">{r.className ?? "—"}</td>
+                <td className="py-1.5 pr-4">{r.meals}</td>
+                <td className="py-1.5 pr-4 font-semibold">{currency.format(r.amount)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </div>
   );
 }

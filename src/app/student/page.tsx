@@ -3,6 +3,7 @@ import { prisma } from "@/lib/db";
 import { syncCompletedSessions } from "@/lib/meal-logic";
 import AppShell from "@/components/AppShell";
 import StudentDashboard from "./StudentDashboard";
+import SelfOrder from "./SelfOrder";
 
 export default async function StudentPage() {
   const user = await requireUser({ roles: ["STUDENT"] });
@@ -40,10 +41,26 @@ export default async function StudentPage() {
   }
 
   const patternById = new Map(registrations.map((r) => [r.id, r.mealPattern]));
+  const online = new Set(registrations.filter((r) => r.selfOrder).map((r) => r.id));
 
   return (
     <AppShell roles={user.roles} name={user.name}>
+      {user.selfOrder && (
+        <div className="mb-6">
+          <SelfOrder
+            meals={sessions.map((s) => ({
+              id: s.id,
+              date: s.date.toISOString(),
+              mealType: s.mealType,
+              status: s.status,
+              price: s.price,
+              selfOrder: online.has(s.registrationId),
+            }))}
+          />
+        </div>
+      )}
       <StudentDashboard
+        selfOrder={user.selfOrder}
         studentName={user.name}
         orderCode={user.orderCode}
         // Meals that staff took out for good (removed, merged, trimmed, swapped) are internal corrections: the
@@ -64,6 +81,7 @@ export default async function StudentPage() {
           hasCompensation: s.compensatedBy != null,
           compensationState: compensationState(s),
           mealPattern: patternById.get(s.registrationId) ?? "BOTH",
+          online: online.has(s.registrationId),
         }))}
       />
     </AppShell>

@@ -22,6 +22,8 @@ const schema = z.object({
   // Department of an officer (empty clears it) and whether their lunches are registered automatically each week.
   department: z.string().trim().max(100).optional(),
   autoRegister: z.boolean().optional(),
+  // A student who may order meals online (vừa làm vừa học).
+  selfOrder: z.boolean().optional(),
 });
 
 const PHONE_RE = /^[0-9]{9,15}$/;
@@ -119,6 +121,11 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
   }
 
   if (typeof data.active === "boolean") updateData.active = data.active;
+  if (typeof data.selfOrder === "boolean") {
+    const target = await prisma.user.findUnique({ where: { id }, select: { role: true } });
+    if (target?.role !== "STUDENT") return NextResponse.json({ error: "Chỉ tài khoản sinh viên đăng ký ăn online được." }, { status: 400 });
+    updateData.selfOrder = data.selfOrder;
+  }
   if (data.roles) {
     const target = await prisma.user.findUnique({ where: { id }, select: { name: true, role: true, captainSports: true } });
     if (!target) return NextResponse.json({ error: "Không tìm thấy tài khoản." }, { status: 404 });

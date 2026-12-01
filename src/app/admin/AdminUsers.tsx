@@ -22,6 +22,7 @@ type UserRow = {
   extraRoles: Role[];
   captainSports: string[];
   classCode: string | null;
+  selfOrder: boolean;
   active: boolean;
   mustChangePassword: boolean;
   createdAt: string;
@@ -570,6 +571,17 @@ export default function AdminUsers({ matrix }: { matrix: MatrixRow[] }) {
                     className="whitespace-nowrap text-xs px-2.5 py-1.5 rounded-lg border border-slate-300 hover:border-red-300 hover:bg-red-50 hover:text-red-700"
                   >
                     Reset mật khẩu
+                  </button>
+                )}
+                {u.role === "STUDENT" && (
+                  <button
+                    onClick={() => patchUser(u.id, { selfOrder: !u.selfOrder })}
+                    title="Sinh viên vừa làm vừa học tự đăng ký suất ăn online, không qua căng tin"
+                    className={`whitespace-nowrap text-xs px-2.5 py-1.5 rounded-lg border ${
+                      u.selfOrder ? "border-sky-300 bg-sky-50 text-sky-700" : "border-slate-300 hover:border-red-300 hover:bg-red-50 hover:text-red-700"
+                    }`}
+                  >
+                    {u.selfOrder ? "Tắt đăng ký online" : "Cho đăng ký online"}
                   </button>
                 )}
                 {u.isOfficer && (

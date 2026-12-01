@@ -171,7 +171,9 @@ export async function GET(req: NextRequest) {
     },
     orderBy: { createdAt: "desc" },
     include: {
+      // The latest package bought at the canteen (meals ticked online are not a package to renew).
       registrations: {
+        where: { selfOrder: false },
         orderBy: { createdAt: "desc" },
         take: 1,
       },
@@ -183,8 +185,9 @@ export async function GET(req: NextRequest) {
   // Meals each student is owed (positive) or has too many of (negative) compared with what they bought.
   const allRegistrations = await prisma.mealRegistration.findMany({
     where: { studentId: { in: students.map((s) => s.id) } },
-    select: { id: true, studentId: true, totalSessions: true },
+    select: { id: true, studentId: true, totalSessions: true, selfOrder: true },
   });
+  const everOrdered = new Set(allRegistrations.map((r) => r.studentId));
   // Only managers and admins see how meals add up against the package, so only they pay for working it out.
   const balances = canAccessStats(session.roles) ? await registrationBalances(allRegistrations) : new Map<string, { missing: number }>();
   const missingByStudent = new Map<string, number>();
@@ -215,6 +218,8 @@ export async function GET(req: NextRequest) {
       mustChangePassword: s.mustChangePassword,
       active: s.active,
       latestRegistration: s.registrations[0] ?? null,
+      everOrdered: everOrdered.has(s.id),
+      selfOrder: s.selfOrder,
       remaining,
       missing: missingByStudent.get(s.id) ?? 0,
       lastSessionDate: lastBy.get(s.id) ?? null,
