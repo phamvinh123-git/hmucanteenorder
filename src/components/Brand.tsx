@@ -6,7 +6,7 @@ const CAMPUS = "ĐHYHN Thanh Hóa";
 
 /** The name beside the logo follows the part of the site being looked at; the canteen's is the default. */
 function brandFor(path: string): [string, string] {
-  if (path === "/") return ["Dịch vụ tổng hợp", "Phân hiệu ĐHYHN tại Thanh Hóa"];
+  if (path === "/" || path.startsWith("/admin")) return ["Dịch vụ tổng hợp", "Phân hiệu ĐHYHN tại Thanh Hóa"];
   if (path.startsWith("/courts")) return ["Thể thao Phân hiệu", CAMPUS];
   return ["Căng tin Phân hiệu", CAMPUS];
 }
