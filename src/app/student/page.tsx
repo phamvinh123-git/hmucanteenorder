@@ -45,22 +45,22 @@ export default async function StudentPage() {
 
   return (
     <AppShell roles={user.roles} name={user.name}>
-      {user.selfOrder && (
-        <div className="mb-6">
-          <SelfOrder
-            meals={sessions.map((s) => ({
-              id: s.id,
-              date: s.date.toISOString(),
-              mealType: s.mealType,
-              status: s.status,
-              price: s.price,
-              selfOrder: online.has(s.registrationId),
-            }))}
-          />
-        </div>
-      )}
       <StudentDashboard
         selfOrder={user.selfOrder}
+        ordering={
+          user.selfOrder ? (
+            <SelfOrder
+              meals={sessions.map((s) => ({
+                id: s.id,
+                date: s.date.toISOString(),
+                mealType: s.mealType,
+                status: s.status,
+                price: s.price,
+                selfOrder: online.has(s.registrationId),
+              }))}
+            />
+          ) : null
+        }
         studentName={user.name}
         orderCode={user.orderCode}
         // Meals that staff took out for good (removed, merged, trimmed, swapped) are internal corrections: the

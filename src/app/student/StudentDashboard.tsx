@@ -88,12 +88,15 @@ export default function StudentDashboard({
   orderCode,
   sessions: initialSessions,
   selfOrder = false,
+  ordering,
 }: {
   studentName: string;
   orderCode: number | null;
   sessions: SessionDTO[];
   /** Orders meals online (vừa làm vừa học). */
   selfOrder?: boolean;
+  /** The online ordering board, shown right under the greeting. */
+  ordering?: React.ReactNode;
 }) {
   const [sessions, setSessions] = useState(initialSessions);
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -368,7 +371,7 @@ export default function StudentDashboard({
             <p className="mt-1 text-sm text-red-100">Chúc bạn ngon miệng. Xem và quản lý suất ăn của mình tại đây.</p>
           </div>
           <div className="min-w-[220px] rounded-2xl bg-white/15 p-4 backdrop-blur-sm">
-            <p className="text-xs uppercase tracking-wide text-red-100">Suất ăn còn lại</p>
+            <p className="text-xs uppercase tracking-wide text-red-100">{selfOrder ? "Bữa đã đặt sắp tới" : "Suất ăn còn lại"}</p>
             <p className="text-4xl font-bold leading-none">
               {remaining}
               <span className="ml-1 text-base font-medium text-red-100">buổi</span>
@@ -377,7 +380,7 @@ export default function StudentDashboard({
               <div className="h-full rounded-full bg-white transition-all" style={{ width: `${usedPercent}%` }} />
             </div>
             <p className="mt-1 text-xs text-red-100">
-              Đã dùng {usedCount}/{activeTotal} buổi
+              {selfOrder ? `Đã dùng ${usedCount} bữa` : `Đã dùng ${usedCount}/${activeTotal} buổi`}
             </p>
           </div>
         </div>
@@ -387,6 +390,8 @@ export default function StudentDashboard({
           </p>
         )}
       </div>
+
+      {ordering}
 
       <RulesNoticeModal />
       {error && <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-600 animate-pop-in">{error}</p>}
