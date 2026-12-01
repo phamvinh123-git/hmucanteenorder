@@ -107,9 +107,15 @@ export default function ProfileForm({ role, initial }: { role: string; initial: 
               <p className="mt-1 text-xs text-slate-400">Cố định theo danh sách cán bộ, không đổi được.</p>
             </div>
           )}
+          {isStudent && initial.staffCode && (
+            <div>
+              <label className={labelCls}>Mã sinh viên (đăng nhập)</label>
+              <input value={initial.staffCode} readOnly className={`${inputCls} bg-slate-50 font-mono text-slate-500`} />
+            </div>
+          )}
           {isStudent && (
             <div>
-              <label className={labelCls}>Số thứ tự</label>
+              <label className={labelCls}>Mã định danh căn tin</label>
               <input
                 value={initial.orderCode ?? "Chưa có"}
                 readOnly

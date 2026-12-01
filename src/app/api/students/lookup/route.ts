@@ -10,9 +10,11 @@ export async function GET(req: NextRequest) {
   }
 
   const phone = req.nextUrl.searchParams.get("phone")?.trim() ?? "";
-  if (!/^[0-9]{9,15}$/.test(phone)) return NextResponse.json({ found: false });
+  // A phone number or a student code.
+  if (!/^[A-Za-z0-9._/-]{6,30}$/.test(phone)) return NextResponse.json({ found: false });
 
-  const user = await prisma.user.findUnique({ where: { phone } });
+  const user =
+    (await prisma.user.findUnique({ where: { phone } })) ?? (await prisma.user.findUnique({ where: { staffCode: phone.toUpperCase() } }));
   if (!user) return NextResponse.json({ found: false });
   if (user.role !== "STUDENT") return NextResponse.json({ found: false, notStudent: true });
 

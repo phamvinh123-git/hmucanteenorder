@@ -1,6 +1,7 @@
 "use client";
 
 import PageHeader from "@/components/PageHeader";
+import StudentImport from "./StudentImport";
 import { useEffect, useState } from "react";
 import { foldText } from "@/lib/text";
 import type { Role } from "@prisma/client";
@@ -20,6 +21,7 @@ type UserRow = {
   role: Role;
   extraRoles: Role[];
   captainSports: string[];
+  classCode: string | null;
   active: boolean;
   mustChangePassword: boolean;
   createdAt: string;
@@ -47,6 +49,7 @@ export default function AdminUsers({ matrix }: { matrix: MatrixRow[] }) {
   const [roleFilter, setRoleFilter] = useState<"ALL" | Role>("ALL");
   const [search, setSearch] = useState("");
   const [departmentFilter, setDepartmentFilter] = useState("ALL");
+  const [shownCount, setShownCount] = useState(100);
 
   const [form, setForm] = useState(emptyForm);
   const [submitting, setSubmitting] = useState(false);
@@ -218,6 +221,7 @@ export default function AdminUsers({ matrix }: { matrix: MatrixRow[] }) {
       (!q ||
         foldText(u.name).includes(q) ||
         foldText(u.department ?? "").includes(q) ||
+        foldText(u.classCode ?? "").includes(q) ||
         u.phone.includes(search.trim()) ||
         (u.staffCode ?? "").toLowerCase().includes(search.trim().toLowerCase())),
   );
@@ -262,6 +266,8 @@ export default function AdminUsers({ matrix }: { matrix: MatrixRow[] }) {
           </div>
         )}
       </section>
+
+      <StudentImport onDone={load} />
 
       <section>
         <button
@@ -489,7 +495,7 @@ export default function AdminUsers({ matrix }: { matrix: MatrixRow[] }) {
               {search.trim() ? `Không tìm thấy tài khoản nào khớp "${search.trim()}".` : "Không có tài khoản."}
             </p>
           )}
-          {visible.map((u, i) => (
+          {visible.slice(0, shownCount).map((u, i) => (
             <div
               key={u.id}
               className="p-3 flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-2 sm:gap-3 animate-rise-in hover:bg-red-50/40 transition-colors"
@@ -501,6 +507,7 @@ export default function AdminUsers({ matrix }: { matrix: MatrixRow[] }) {
                   {u.staffCode ? `${u.role === "STUDENT" ? "Mã SV" : "Mã CB"}: ${u.staffCode}${u.phone !== u.staffCode ? ` · ${u.phone}` : ""}` : u.phone}
                 </p>
                 {u.department && <p className="text-xs text-slate-500">{u.department}</p>}
+                {u.classCode && <p className="text-xs text-slate-500">{u.classCode}</p>}
               </div>
               {rolesOf(u).map((r, i) => (
                 <span
@@ -700,6 +707,16 @@ export default function AdminUsers({ matrix }: { matrix: MatrixRow[] }) {
               )}
             </div>
           ))}
+          {visible.length > shownCount && (
+            <div className="p-3 text-center">
+              <button
+                onClick={() => setShownCount((n) => n + 200)}
+                className="rounded-lg border border-slate-300 px-4 py-1.5 text-xs font-semibold text-slate-600 hover:border-red-300 hover:bg-red-50 hover:text-red-700"
+              >
+                Xem thêm ({visible.length - shownCount} tài khoản nữa)
+              </button>
+            </div>
+          )}
           <datalist id="department-options">
             {departments.map((d) => (
               <option key={d} value={d} />

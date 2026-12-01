@@ -58,6 +58,8 @@ model User {
   /// allowed values live in src/lib/student-info.ts.
   major             String?
   className         String?
+  /// The class as written in the imported list, e.g. "BSYK K6".
+  classCode         String?
   /// Fixed login code, upper case: the "mã cán bộ" of an OFFICER or the "mã sinh viên" of a STUDENT, imported
   /// with the lists and never edited by the person. It is a second way to log in; `phone` stays the officer's own, editable
   /// number (set equal to the code as a placeholder until they enter one).

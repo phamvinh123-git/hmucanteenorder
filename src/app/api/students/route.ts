@@ -16,11 +16,13 @@ import { isMajor, isValidClassFor } from "@/lib/student-info";
 
 const schema = z.object({
   name: z.string().min(1, "Vui lòng nhập tên sinh viên."),
+  // A phone number, or the student code of an account that already exists.
   phone: z
     .string()
-    .min(9, "Số điện thoại không hợp lệ.")
-    .max(15, "Số điện thoại không hợp lệ.")
-    .regex(/^[0-9]+$/, "Số điện thoại chỉ gồm chữ số."),
+    .trim()
+    .min(3, "Số điện thoại không hợp lệ.")
+    .max(30, "Số điện thoại không hợp lệ.")
+    .regex(/^[A-Za-z0-9._/-]+$/, "Số điện thoại hoặc mã sinh viên không hợp lệ."),
   startDate: z.string().min(1),
   totalSessions: z.coerce.number().int().min(1).max(200),
   mealPattern: z.enum(["LUNCH", "DINNER", "BOTH"]),
@@ -55,7 +57,12 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  const existing = await prisma.user.findUnique({ where: { phone: data.phone } });
+  const existing =
+    (await prisma.user.findUnique({ where: { phone: data.phone } })) ??
+    (await prisma.user.findUnique({ where: { staffCode: data.phone.toUpperCase() } }));
+  if (!existing && !/^[0-9]{9,15}$/.test(data.phone)) {
+    return NextResponse.json({ error: "Không có sinh viên nào mang mã này. Tài khoản mới cần số điện thoại (9–15 chữ số)." }, { status: 400 });
+  }
   if (existing && existing.role !== "STUDENT") {
     return NextResponse.json({ error: "Số điện thoại này đã được dùng cho một tài khoản không phải sinh viên." }, { status: 400 });
   }
@@ -185,33 +192,36 @@ export async function GET(req: NextRequest) {
     missingByStudent.set(r.studentId, (missingByStudent.get(r.studentId) ?? 0) + (balances.get(r.id)?.missing ?? 0));
   }
 
-  const withCounts = await Promise.all(
-    students.map(async (s) => {
-      const [remaining, last] = await Promise.all([
-        prisma.mealSession.count({ where: { studentId: s.id, status: "SCHEDULED" } }),
-        prisma.mealSession.findFirst({
-          where: { studentId: s.id, status: { not: "CANCELLED" } },
-          orderBy: { date: "desc" },
-          select: { date: true },
-        }),
-      ]);
-      return {
-        id: s.id,
-        name: s.name,
-        phone: s.phone,
-        orderCode: s.orderCode,
-        major: s.major,
-        className: s.className,
-        mustChangePassword: s.mustChangePassword,
-        active: s.active,
-        latestRegistration: s.registrations[0] ?? null,
-        remaining,
-        missing: missingByStudent.get(s.id) ?? 0,
-        lastSessionDate: last?.date ?? null,
-        lowMeal: remaining <= LOW_MEAL_THRESHOLD,
-      };
-    }),
-  );
+  // Counted for everyone in two queries: whole classes are imported, so there are many accounts.
+  const ids = students.map((s) => s.id);
+  const [scheduled, lastDays] = await Promise.all([
+    prisma.mealSession.groupBy({ by: ["studentId"], where: { studentId: { in: ids }, status: "SCHEDULED" }, _count: { _all: true } }),
+    prisma.mealSession.groupBy({ by: ["studentId"], where: { studentId: { in: ids }, status: { not: "CANCELLED" } }, _max: { date: true } }),
+  ]);
+  const remainingBy = new Map(scheduled.map((r) => [r.studentId, r._count._all]));
+  const lastBy = new Map(lastDays.map((r) => [r.studentId, r._max.date]));
+
+  const withCounts = students.map((s) => {
+    const remaining = remainingBy.get(s.id) ?? 0;
+    return {
+      id: s.id,
+      name: s.name,
+      phone: s.phone,
+      staffCode: s.staffCode,
+      orderCode: s.orderCode,
+      major: s.major,
+      className: s.className,
+      classCode: s.classCode,
+      mustChangePassword: s.mustChangePassword,
+      active: s.active,
+      latestRegistration: s.registrations[0] ?? null,
+      remaining,
+      missing: missingByStudent.get(s.id) ?? 0,
+      lastSessionDate: lastBy.get(s.id) ?? null,
+      // Someone who never bought meals has nothing to renew.
+      lowMeal: s.registrations.length > 0 && remaining <= LOW_MEAL_THRESHOLD,
+    };
+  });
 
   // Order code ascending (nulls last), then most recently added first.
   withCounts.sort((a, b) => {

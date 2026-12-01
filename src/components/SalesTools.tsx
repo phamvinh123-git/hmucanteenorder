@@ -15,9 +15,11 @@ type StudentRow = {
   id: string;
   name: string;
   phone: string;
+  staffCode: string | null;
   orderCode: number | null;
   major: string | null;
   className: string | null;
+  classCode: string | null;
   mustChangePassword: boolean;
   active: boolean;
   remaining: number;
@@ -204,6 +206,9 @@ export default function SalesTools({ canResetAll = false }: { canResetAll?: bool
   const [compactBusy, setCompactBusy] = useState(false);
   const [compactMessage, setCompactMessage] = useState<string | null>(null);
   const [lowMealOnly, setLowMealOnly] = useState(false);
+  // Imported class lists hold many students who never bought meals: they are listed apart. A search looks at everyone.
+  const [group, setGroup] = useState<"ordered" | "never" | "all">("ordered");
+  const [shownCount, setShownCount] = useState(100);
   const [mismatchOnly, setMismatchOnly] = useState(false);
   // Admin: editing a meal package (number of meals, price, note).
   const [editPkgId, setEditPkgId] = useState<string | null>(null);
@@ -358,10 +363,10 @@ export default function SalesTools({ canResetAll = false }: { canResetAll?: bool
 
   // An existing phone number pulls the stored name/major/class so a returning student is re-registered, not re-typed.
   async function onPhoneChange(raw: string) {
-    const phone = raw.replace(/[^0-9]/g, "");
+    const phone = raw.replace(/[^0-9A-Za-z._/-]/g, "").toUpperCase();
     setForm((f) => ({ ...f, phone }));
     const seq = ++lookupSeq.current;
-    if (phone.length < 9) {
+    if (phone.length < 6) {
       setKnown(null);
       return;
     }
@@ -846,8 +851,15 @@ export default function SalesTools({ canResetAll = false }: { canResetAll?: bool
       (!lowMealOnly || s.lowMeal) &&
       (!mismatchOnly || s.missing !== 0) &&
       (priceFilter === "ALL" || s.latestRegistration?.pricePerMeal === priceFilter) &&
-      (!q || foldText(s.name).includes(q) || s.phone.includes(search.trim())),
+      (!!q || group === "all" || (group === "never") === (s.latestRegistration === null)) &&
+      (!q ||
+        foldText(s.name).includes(q) ||
+        s.phone.includes(search.trim()) ||
+        (s.staffCode ?? "").includes(search.trim().toUpperCase()) ||
+        foldText(s.classCode ?? "").includes(q) ||
+        String(s.orderCode ?? "") === search.trim()),
   );
+  const withoutMeals = students.filter((s) => s.latestRegistration === null).length;
 
   // Slots (day + meal) of the open student that hold more than one live meal: a double booking to fix.
   const slotId = (x: { date: string; mealType: string }) => `${new Date(x.date).toDateString()}|${x.mealType}`;
@@ -905,10 +917,9 @@ export default function SalesTools({ canResetAll = false }: { canResetAll?: bool
                   />
                 </div>
                 <div>
-                  <label className={labelCls}>Số điện thoại</label>
+                  <label className={labelCls}>Số điện thoại (hoặc mã SV đã có)</label>
                   <input
                     required
-                    inputMode="numeric"
                     value={form.phone}
                     onChange={(e) => onPhoneChange(e.target.value)}
                     className={inputCls}
@@ -1153,11 +1164,38 @@ export default function SalesTools({ canResetAll = false }: { canResetAll?: bool
             <input
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Tìm theo tên hoặc số điện thoại..."
+              placeholder="Tìm theo tên, SĐT, mã SV, mã căn tin..."
               className="rounded-lg border border-slate-300 px-3 py-1.5 text-sm w-full sm:w-64 outline-none transition-colors focus:border-red-500 focus:ring-2 focus:ring-red-100"
             />
           </div>
         </div>
+        {withoutMeals > 0 && (
+          <div className="mb-2 flex flex-wrap items-center gap-2">
+            <div className="inline-flex flex-wrap gap-1 rounded-xl border border-slate-200 bg-slate-50 p-1">
+              {(
+                [
+                  ["ordered", `Đã từng đặt ăn (${students.length - withoutMeals})`],
+                  ["never", `Chưa từng đặt ăn (${withoutMeals})`],
+                  ["all", `Tất cả (${students.length})`],
+                ] as const
+              ).map(([value, label]) => (
+                <button
+                  key={value}
+                  onClick={() => {
+                    setGroup(value);
+                    setShownCount(100);
+                  }}
+                  className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+                    group === value ? "bg-red-600 text-white shadow-sm" : "text-slate-600 hover:bg-white hover:text-red-700"
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+            {search.trim() && <span className="text-xs text-slate-400">Đang tìm trong tất cả sinh viên: {visibleStudents.length} kết quả</span>}
+          </div>
+        )}
         <div className="flex flex-wrap items-center gap-2 mb-2">
           <button
             onClick={() => setLowMealOnly((v) => !v)}
@@ -1423,7 +1461,7 @@ export default function SalesTools({ canResetAll = false }: { canResetAll?: bool
           {!loadingList && students.length > 0 && visibleStudents.length === 0 && (
             <p className="p-4 text-sm text-slate-400">Không có sinh viên nào khớp bộ lọc.</p>
           )}
-          {visibleStudents.map((s, i) => (
+          {visibleStudents.slice(0, shownCount).map((s, i) => (
             <div key={s.id} className="animate-rise-in" style={{ animationDelay: `${Math.min(i, 10) * 30}ms` }}>
               <div className="p-3 flex flex-col items-start gap-1.5 xl:items-center xl:grid xl:grid-cols-[3.5rem_minmax(0,12rem)_minmax(0,11rem)_minmax(11rem,1fr)_5.5rem_6.5rem_13rem] xl:gap-3 hover:bg-red-50/40 transition-colors">
                 {editingOrderCodeId === s.id ? (
@@ -1554,12 +1592,12 @@ export default function SalesTools({ canResetAll = false }: { canResetAll?: bool
                     onClick={() => startEditClass(s)}
                     title="Bấm để sửa ngành và lớp"
                     className={`xl:w-full flex-shrink-0 text-left text-sm rounded-lg px-2 py-1 hover:bg-red-50 ${
-                      s.major || s.className ? "text-slate-700" : "text-slate-300"
+                      s.major || s.className || s.classCode ? "text-slate-700" : "text-slate-300"
                     }`}
                   >
-                    {s.major || s.className ? (
+                    {s.major || s.className || s.classCode ? (
                       <>
-                        <span className="font-medium">{s.className || "—"}</span>
+                        <span className="font-medium">{s.classCode || s.className || "—"}</span>
                         <span className="text-xs text-slate-500"> · {s.major || "chưa có ngành"}</span>
                       </>
                     ) : (
@@ -1578,7 +1616,7 @@ export default function SalesTools({ canResetAll = false }: { canResetAll?: bool
                       </span>
                     </span>
                   ) : (
-                    <span className="text-slate-400">Chưa có đăng ký</span>
+                    <span className="whitespace-nowrap rounded-full bg-slate-100 px-2 py-0.5 text-xs text-slate-500">Chưa từng đặt ăn</span>
                   )}
                 </div>
                 <div className={`text-sm font-medium whitespace-nowrap xl:text-right ${s.lowMeal ? "text-red-600" : "text-slate-700"}`}>
@@ -1598,6 +1636,14 @@ export default function SalesTools({ canResetAll = false }: { canResetAll?: bool
                   )}
                 </div>
                 <div className="flex items-center gap-2 xl:justify-end">
+                {!s.latestRegistration && (
+                  <button
+                    onClick={() => startRenew(s)}
+                    className="whitespace-nowrap text-xs px-3 py-1.5 rounded-lg border border-red-300 font-semibold text-red-700 hover:bg-red-50"
+                  >
+                    Đăng ký ăn
+                  </button>
+                )}
                 {s.lowMeal && (
                   <button
                     onClick={() => startRenew(s)}
@@ -2196,6 +2242,16 @@ export default function SalesTools({ canResetAll = false }: { canResetAll?: bool
               )}
             </div>
           ))}
+          {visibleStudents.length > shownCount && (
+            <div className="p-3 text-center">
+              <button
+                onClick={() => setShownCount((n) => n + 200)}
+                className="rounded-lg border border-slate-300 px-4 py-1.5 text-xs font-semibold text-slate-600 hover:border-red-300 hover:bg-red-50 hover:text-red-700"
+              >
+                Xem thêm ({visibleStudents.length - shownCount} sinh viên nữa)
+              </button>
+            </div>
+          )}
         </div>
       </section>
 
