@@ -2,13 +2,21 @@
 
 import { usePathname } from "next/navigation";
 
-/** The name beside the logo: the whole site's name on the services home page, the canteen's everywhere else. */
+const CAMPUS = "ĐHYHN Thanh Hóa";
+
+/** The name beside the logo follows the part of the site being looked at; the canteen's is the default. */
+function brandFor(path: string): [string, string] {
+  if (path === "/") return ["Dịch vụ tổng hợp", "Phân hiệu ĐHYHN tại Thanh Hóa"];
+  if (path.startsWith("/courts")) return ["Thể thao Phân hiệu", CAMPUS];
+  return ["Căng tin Phân hiệu", CAMPUS];
+}
+
 export default function Brand() {
-  const home = usePathname() === "/";
+  const [name, place] = brandFor(usePathname());
   return (
     <span className="hidden leading-tight sm:block">
-      <span className="block text-sm font-bold text-red-700">{home ? "Dịch vụ tổng hợp" : "Căng tin Phân hiệu"}</span>
-      <span className="block text-xs text-slate-500">{home ? "Phân hiệu ĐHYHN tại Thanh Hóa" : "ĐHYHN Thanh Hóa"}</span>
+      <span className="block text-sm font-bold text-red-700">{name}</span>
+      <span className="block text-xs text-slate-500">{place}</span>
     </span>
   );
 }
