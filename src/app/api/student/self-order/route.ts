@@ -7,9 +7,9 @@ import { SELF_ORDER_PRICES } from "@/lib/self-order-rules";
 import { parseDayKey } from "@/lib/courts";
 import { logActivity } from "@/lib/log";
 
+const price = z.number().refine((p) => (SELF_ORDER_PRICES as readonly number[]).includes(p), "Mức suất không hợp lệ.");
 const schema = z.object({
-  price: z.number().refine((p) => (SELF_ORDER_PRICES as readonly number[]).includes(p), "Mức suất không hợp lệ."),
-  add: z.array(z.object({ date: z.string(), mealType: z.enum(["LUNCH", "DINNER"]) })).max(60),
+  add: z.array(z.object({ date: z.string(), mealType: z.enum(["LUNCH", "DINNER"]), price })).max(60),
   remove: z.array(z.string().min(1)).max(60),
 });
 
@@ -28,16 +28,16 @@ export async function POST(req: NextRequest) {
   for (const slot of parsed.data.add) {
     const date = parseDayKey(slot.date);
     if (!date) return NextResponse.json({ error: "Ngày không hợp lệ." }, { status: 400 });
-    add.push({ date, mealType: slot.mealType });
+    add.push({ date, mealType: slot.mealType, price: slot.price });
   }
   if (add.length === 0 && parsed.data.remove.length === 0) return NextResponse.json({ error: "Chưa chọn gì để lưu." }, { status: 400 });
 
   try {
-    const result = await applySelfOrder({ studentId: session.userId, price: parsed.data.price, add, remove: parsed.data.remove });
+    const result = await applySelfOrder({ studentId: session.userId, add, remove: parsed.data.remove });
     await logActivity(
       session.userId,
       "SELF_ORDER",
-      `${me.name} tự đăng ký online: thêm ${result.added} bữa (${parsed.data.price.toLocaleString("vi-VN")}đ), hủy ${result.removed} bữa`,
+      `${me.name} tự đăng ký online: thêm ${result.added} bữa (${add.reduce((sum, a) => sum + a.price, 0).toLocaleString("vi-VN")}đ), hủy ${result.removed} bữa`,
     );
     return NextResponse.json(result);
   } catch (err) {

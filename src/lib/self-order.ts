@@ -1,9 +1,9 @@
-import { startOfDay, startOfMonth, addDays } from "date-fns";
+import { startOfDay, startOfMonth, addDays, startOfWeek } from "date-fns";
 import type { MealType, Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { canBookSlot, canCancelSession } from "@/lib/session-rules";
 import { localDateKey } from "@/lib/client-session-rules";
-import { SELF_ORDER_DAYS, SELF_ORDER_NOTE } from "@/lib/self-order-rules";
+import { SELF_ORDER_NOTE, SELF_ORDER_WEEKS } from "@/lib/self-order-rules";
 
 // Online meal ordering for the "vừa làm vừa học" classes: the student ticks days and meals, without going through the
 // canteen. A cancelled meal is simply dropped (no make-up meal, nothing to pay); the canteen collects the money later
@@ -24,13 +24,13 @@ const label = (date: Date, mealType: MealType) => `${localDateKey(date).split("-
 /** Adds the ticked meals and drops the unticked ones, all or nothing, by the same cut-off times as everyone. */
 export async function applySelfOrder(params: {
   studentId: string;
-  price: number;
-  add: { date: Date; mealType: MealType }[];
+  add: { date: Date; mealType: MealType; price: number }[];
   remove: string[];
 }) {
-  const { studentId, price } = params;
+  const { studentId } = params;
   const today = startOfDay(new Date());
-  const last = addDays(today, SELF_ORDER_DAYS - 1);
+  // The last Sunday that can be ordered.
+  const last = addDays(startOfWeek(today, { weekStartsOn: 1 }), SELF_ORDER_WEEKS * 7 - 1);
 
   return prisma.$transaction(
     async (tx) => {
@@ -50,8 +50,8 @@ export async function applySelfOrder(params: {
       let added = 0;
       for (const slot of params.add) {
         const date = startOfDay(slot.date);
-        const { mealType } = slot;
-        if (date < today || date > last) throw new Error(`Chỉ đăng ký được ${SELF_ORDER_DAYS} ngày tính từ hôm nay.`);
+        const { mealType, price } = slot;
+        if (date < today || date > last) throw new Error(`Chỉ đặt được trong ${SELF_ORDER_WEEKS} tuần tính từ tuần này.`);
         const check = canBookSlot({ date, mealType });
         if (!check.ok) throw new Error(`${label(date, mealType)}: ${check.reason}`);
 
