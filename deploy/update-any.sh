@@ -25,7 +25,8 @@ if [ -z "$RUNNER" ] && command -v pm2 >/dev/null 2>&1; then
     let s = ""; process.stdin.on("data", (d) => (s += d)).on("end", () => {
       try {
         const root = process.argv[1];
-        const names = JSON.parse(s).filter((p) => (p.pm2_env?.pm_cwd || "").startsWith(root) || (p.pm2_env?.pm_cwd || "") === root).map((p) => p.name);
+        // Only the process run from this very folder: another app may live in a sub-folder of it.
+        const names = JSON.parse(s).filter((p) => (p.pm2_env?.pm_cwd || "") === root).map((p) => p.name);
         console.log(names.join(" "));
       } catch { console.log(""); }
     });' "$ROOT" || true)"
@@ -79,7 +80,8 @@ npm run build
 say "Restarting"
 if [ "$RUNNER" = "pm2" ]; then
   # shellcheck disable=SC2086
-  pm2 restart $PM2_NAMES --update-env
+  # No --update-env: it would copy whatever this shell has exported (PORT, DATABASE_URL...) into the process.
+  pm2 restart $PM2_NAMES
   pm2 save >/dev/null 2>&1 || true
   pm2 list
 else

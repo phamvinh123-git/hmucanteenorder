@@ -9,8 +9,7 @@ Sao lưu cơ sở dữ liệu, phòng khi cần quay lại. Trên máy chủ:
 ```
 cd /opt/canteen
 mkdir -p backups
-set -a; . ./.env; set +a
-pg_dump "${DATABASE_URL%%\?*}" -Fc -f backups/truoc-cap-nhat-$(date +%F-%H%M).dump
+( set -a; . ./.env; set +a; pg_dump "${DATABASE_URL%%\?*}" -Fc -f backups/truoc-cap-nhat-$(date +%F-%H%M).dump )
 ```
 
 (`${DATABASE_URL%%\?*}` bỏ phần `?schema=...` phía sau địa chỉ, vì `pg_dump` không đọc được phần đó.) Nếu server chạy database trong Docker thì dùng `sh deploy/backup.sh`.

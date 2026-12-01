@@ -46,3 +46,6 @@ next-env.d.ts
 
 # stale nested copy left over from moving out of the scratch workspace
 /canteen/
+
+# Another app installed inside this folder on the server
+/tuhoc-dk-server/
