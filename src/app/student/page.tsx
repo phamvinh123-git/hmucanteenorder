@@ -46,8 +46,6 @@ export default async function StudentPage() {
       <StudentDashboard
         studentName={user.name}
         orderCode={user.orderCode}
-        major={user.major}
-        className={user.className}
         // Meals that staff took out for good (removed, merged, trimmed, swapped) are internal corrections: the
         // student does not see them, or they would look like meals the student cancelled.
         sessions={sessions
