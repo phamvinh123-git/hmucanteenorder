@@ -30,7 +30,19 @@ export async function POST(req: NextRequest) {
   const { rows, apply } = parsed.data;
 
   const existing = await prisma.user.findMany({
-    select: { id: true, name: true, phone: true, staffCode: true, role: true, orderCode: true, major: true, className: true, classCode: true },
+    select: {
+      id: true,
+      name: true,
+      phone: true,
+      staffCode: true,
+      role: true,
+      extraRoles: true,
+      isOfficer: true,
+      orderCode: true,
+      major: true,
+      className: true,
+      classCode: true,
+    },
   });
   // Who has ever registered meals at the canteen, to tell them apart from those who never have.
   const eaters = new Set((await prisma.mealRegistration.groupBy({ by: ["studentId"] })).map((r) => r.studentId));
@@ -83,7 +95,7 @@ export async function POST(req: NextRequest) {
       note: p.note,
       ordered: everOrdered(p),
       matchedBy: p.matchedBy ?? null,
-      added: p.action === "update" ? Object.keys(p.changes) : [],
+      added: p.action === "update" ? Object.keys(p.changes).filter((k) => k !== "extraRoles") : [],
     })),
   });
 }

@@ -2,6 +2,11 @@
 // line whether it makes a new account, completes an existing one or cannot be used. Pure functions (no database), safe
 // to import from client components.
 import { classLevelsFor, isMajor, MAJORS } from "@/lib/student-info";
+import { ROLE_LABEL } from "@/lib/roles";
+import type { Role } from "@prisma/client";
+
+/** Roles of the court booking service: a student can hold them on a staff-type account made before the import. */
+const COURT_ROLES: string[] = ["UNION", "CLUB_CAPTAIN", "COURT_MANAGER"];
 
 /** Vietnamese text without marks, lower case, single spaces: for matching headers and names. */
 const fold = (s: string) =>
@@ -102,7 +107,7 @@ export function matchMajor(raw: string) {
 
 /** A name written in capitals ("LÊ VĂN BẰNG") as "Lê Văn Bằng"; other names stay as typed. */
 export function tidyName(raw: string) {
-  const name = raw.replace(/\s+/g, " ").trim();
+  const name = raw.normalize("NFC").replace(/\s+/g, " ").trim();
   if (name !== name.toLocaleUpperCase("vi")) return name;
   return name
     .toLocaleLowerCase("vi")
@@ -134,6 +139,8 @@ export type ExistingUser = {
   phone: string;
   staffCode: string | null;
   role: string;
+  extraRoles?: string[];
+  isOfficer?: boolean;
   orderCode: number | null;
   major: string | null;
   className: string | null;
@@ -141,6 +148,10 @@ export type ExistingUser = {
 };
 
 export type Changes = {
+  name?: string;
+  /** A court booking account that turns out to be a student: it becomes one and keeps its court roles. */
+  role?: "STUDENT";
+  extraRoles?: Role[];
   phone?: string;
   staffCode?: string;
   major?: string;
@@ -168,7 +179,7 @@ export type PlannedRow = {
 /**
  * Decides what to do with every line, in the order of the file. Accounts are recognised by phone number first (also
  * one stored without its leading 0 or with +84), and only when no account has the number, by student code. An account
- * found is only completed (missing code, phone, major, class and canteen code are filled in; nothing that is there changes,
+ * found takes the name written in the list and is otherwise only completed (missing code, phone, major, class and canteen code are filled in; nothing that is there changes,
  * nor does the password). New accounts and accounts without a canteen code get the next codes in file order.
  */
 export function planImport(rows: ImportRow[], existing: ExistingUser[], firstOrderCode: number): PlannedRow[] {
@@ -232,7 +243,14 @@ export function planImport(rows: ImportRow[], existing: ExistingUser[], firstOrd
     }
 
     if (target.fromFile) return fail(`Trùng số điện thoại hoặc mã với ${target.fromFile} trong file.`);
-    if (target.role !== "STUDENT") return fail(`Số điện thoại hoặc mã đang thuộc tài khoản nhân viên/cán bộ "${target.name}".`);
+    // An account that only has court booking roles, under the same name, is this student: it becomes a student
+    // account and keeps those roles. Any other staff or officer account is left alone.
+    const roles = [target.role, ...(target.extraRoles ?? [])];
+    const becomesStudent =
+      target.role !== "STUDENT" && !target.isOfficer && roles.every((r) => COURT_ROLES.includes(r)) && fold(target.name) === fold(name);
+    if (target.role !== "STUDENT" && !becomesStudent) {
+      return fail(`Số điện thoại hoặc mã đang thuộc tài khoản nhân viên/cán bộ "${target.name}".`);
+    }
     if (done.has(target.id)) return fail("Người này đã có ở một dòng phía trên trong file.");
     done.add(target.id);
 
@@ -240,6 +258,12 @@ export function planImport(rows: ImportRow[], existing: ExistingUser[], firstOrd
     const otherCode = code && target.staffCode && target.staffCode.toUpperCase() !== code ? target.staffCode : null;
 
     const changes: Changes = {};
+    const renamed = target.name.normalize("NFC") !== name;
+    if (renamed) changes.name = name;
+    if (becomesStudent) {
+      changes.role = "STUDENT";
+      changes.extraRoles = Array.from(new Set(roles)) as Role[];
+    }
     if (code && !target.staffCode && !codeElsewhere) changes.staffCode = code;
     // A phone column holding the student code is only a stand-in for a missing number.
     if (phone && phone !== target.phone && !!target.staffCode && target.phone === target.staffCode) changes.phone = phone;
@@ -252,7 +276,10 @@ export function planImport(rows: ImportRow[], existing: ExistingUser[], firstOrd
     if (changes.phone) byPhone.set(changes.phone, target);
 
     const notes: string[] = [];
-    if (fold(target.name) !== fold(name)) notes.push(`Tên trong hệ thống là "${target.name}" (giữ nguyên).`);
+    if (renamed) notes.push(`Đổi tên theo danh sách (trước là "${target.name}").`);
+    if (becomesStudent) {
+      notes.push(`Chuyển thành tài khoản sinh viên, giữ vai trò đặt sân: ${changes.extraRoles!.map((r) => ROLE_LABEL[r]).join(", ")}.`);
+    }
     if (codeElsewhere) notes.push(`Mã sinh viên ${code} đang thuộc tài khoản "${codeElsewhere.name}" nên không gán.`);
     else if (otherCode) notes.push(`Giữ mã sinh viên đang có: ${otherCode}.`);
     if (phone && phone !== target.phone && !changes.phone) {

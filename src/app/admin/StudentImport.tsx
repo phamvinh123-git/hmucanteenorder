@@ -36,7 +36,7 @@ type Result = {
 };
 
 const FIELDS: Field[] = ["code", "name", "familyName", "givenName", "phone", "className", "major"];
-const ADDED_LABEL: Record<string, string> = { staffCode: "mã SV", phone: "SĐT", major: "ngành", className: "năm học", classCode: "lớp", orderCode: "mã căn tin" };
+const ADDED_LABEL: Record<string, string> = { name: "tên mới", role: "vai trò sinh viên", staffCode: "mã SV", phone: "SĐT", major: "ngành", className: "năm học", classCode: "lớp", orderCode: "mã căn tin" };
 const matchLabel = (r: Result["rows"][number]) => (r.matchedBy === "phone" ? "Trùng SĐT" : r.matchedBy === "code" ? "Trùng mã SV" : "");
 const orderedLabel = (r: Result["rows"][number]) => (r.action === "error" ? "" : r.ordered ? "Đã từng đặt ăn" : "Chưa từng đặt ăn");
 const ACTION: Record<Result["rows"][number]["action"], { label: string; style: string }> = {
@@ -174,8 +174,8 @@ export default function StudentImport({ onDone }: { onDone?: () => void }) {
               Sinh viên mới đăng nhập bằng <b>mã sinh viên hoặc số điện thoại</b>, mật khẩu <b>123</b>.
             </li>
             <li>
-              Rà soát theo <b>số điện thoại</b> trước (không trùng số nào thì mới xét mã sinh viên). Người đã có trong hệ thống chỉ được bổ sung
-              thông tin còn thiếu, giữ nguyên mật khẩu và suất ăn.
+              Rà soát theo <b>số điện thoại</b> trước (không trùng số nào thì mới xét mã sinh viên). Người đã có trong hệ thống <b>lấy họ tên theo
+              danh sách</b>, được bổ sung thông tin còn thiếu, giữ nguyên mật khẩu và suất ăn.
             </li>
             <li>
               <b>Mã định danh căn tin</b> cấp tiếp theo thứ tự các dòng trong file (người đã có mã thì giữ mã cũ).
@@ -325,7 +325,7 @@ export default function StudentImport({ onDone }: { onDone?: () => void }) {
                         <td className="whitespace-nowrap px-2 py-1 text-slate-600">{matchLabel(r)}</td>
                         <td className={`whitespace-nowrap px-2 py-1 ${r.ordered ? "font-semibold text-green-700" : "text-slate-400"}`}>{orderedLabel(r)}</td>
                         <td className="px-2 py-1 text-slate-500">
-                          {r.added.length > 0 && `Thêm ${r.added.map((a) => ADDED_LABEL[a] ?? a).join(", ")}. `}
+                          {r.added.length > 0 && `Cập nhật ${r.added.map((a) => ADDED_LABEL[a] ?? a).join(", ")}. `}
                           {r.note}
                           {r.action === "error" && ` (${r.source})`}
                         </td>
