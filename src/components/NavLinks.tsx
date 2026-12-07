@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
-type Item = { href: string; label: string };
+type Item = { href: string; label: string; badge?: number };
 
 // The page you are on is highlighted. A parent path (e.g. /manager) must not light up on its child
 // (/manager/stats) when the child has its own entry, so the longest matching entry wins.
@@ -32,6 +32,7 @@ export default function NavLinks({ items, className = "" }: { items: Item[]; cla
             }`}
           >
             {item.label}
+            {item.badge ? <span className="ml-1.5 inline-flex min-w-5 items-center justify-center rounded-full bg-red-600 px-1.5 text-[11px] font-bold leading-5 text-white ring-2 ring-white">{item.badge}</span> : null}
           </Link>
         );
       })}

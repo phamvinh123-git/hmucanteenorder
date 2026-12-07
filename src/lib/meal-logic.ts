@@ -1742,7 +1742,7 @@ export async function closeMealDay(params: { day: Date; apply: boolean }) {
  * remembered in the activity log (action CLOSE_MEAL_DAY, same wording as the button), so a meal an admin later puts
  * back is left alone.
  */
-const CLOSED_DAYS = [{ day: "2026-11-24", reason: "Ngày Văn hóa Việt Nam, trường nghỉ" }];
+export const CLOSED_DAYS = [{ day: "2026-11-24", reason: "Ngày Văn hóa Việt Nam, trường nghỉ" }];
 
 // Next time the closure check may run: every few minutes while something is left, never again once all is done.
 let closedDaysNextTry = 0;

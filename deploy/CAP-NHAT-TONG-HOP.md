@@ -62,6 +62,7 @@ Cả hai chạy ngầm ở lần truy cập đầu tiên sau khi khởi động,
 - **Cấp quyền đội trưởng:** **Admin > Tài khoản > Phân quyền**, tích **Đội trưởng CLB** và chọn môn. Sân cầu lông, bóng bàn, bóng rổ chỉ đội trưởng nộp đơn được, Liên chi đoàn duyệt.
 - **Cấp tài khoản sinh viên cả lớp:** **Admin > Tài khoản > Nhập danh sách sinh viên**, chọn file Excel, **Xem trước** rồi **Nhập**. Đăng nhập bằng mã sinh viên hoặc số điện thoại, mật khẩu 123. Lưu ý: nút **Reset toàn bộ sinh viên** ở Bán hàng chuyển cả các tài khoản này vào lưu trữ.
 - **Lớp vừa làm vừa học:** nhập file danh sách với ô **vừa làm vừa học** được tích (hoặc bấm **Cho đăng ký online** ở từng tài khoản). Sinh viên tự tích ngày, bữa (30.000đ hoặc 40.000đ); hủy đúng giờ không tính tiền. Căng tin thu tiền theo mục **Đăng ký online** trong **Báo cáo**.
+- **Cảnh báo tự động:** **Quản trị > Cảnh báo** (chỉ Admin) tự rà soát tài khoản, suất ăn, đặt sân, đăng nhập; số cảnh báo hiện trên menu và được ghi lại mỗi ngày trong Nhật ký.
 - **Gán người duyệt:** vào **Admin > Tài khoản > Phân quyền**, tích vai trò **Liên chi đoàn** cho các bạn duyệt sân; tích **Quản lý sân** rồi chọn người quản lý riêng cho sân bóng đá ở tab **Quản lý sân** của Đặt sân.
 - **Giá vốn:** `node prisma/seed-giavon.mjs --apply` (thêm `--reset` nếu muốn làm lại từ đầu), rồi nhập giá nguyên liệu. Chuyển dữ liệu Cost Ly cũ theo `deploy/CHUYEN-COST-LY.md`.
 

@@ -11,7 +11,9 @@ export type NavGroup = {
   icon: string;
   href: string;
   paths: string[];
-  items: { href: string; label: string }[];
+  items: { href: string; label: string; badge?: number }[];
+  /** A count shown on the service (alerts waiting). */
+  badge?: number;
 };
 
 /** The service the current page belongs to (null on the home page and on pages like the profile). */
@@ -58,6 +60,7 @@ export default function AppNav({ groups }: { groups: NavGroup[] }) {
         >
           <span aria-hidden>{current?.icon ?? "🏠"}</span>
           <span className="max-w-32 truncate">{label}</span>
+          {groups.some((g) => g.badge) && <span className="h-2 w-2 rounded-full bg-red-600" title="Có cảnh báo cần xem" />}
           <span className="text-xs text-slate-400" aria-hidden>
             ▾
           </span>
@@ -70,7 +73,7 @@ export default function AppNav({ groups }: { groups: NavGroup[] }) {
             <MenuLink href="/" icon="🏠" title="Trang chủ" on={onHome} onPick={() => setOpen(false)} />
             {groups.length > 0 && <div className="mx-4 my-1 border-t border-slate-100" />}
             {groups.map((g) => (
-              <MenuLink key={g.key} href={g.href} icon={g.icon} title={g.title} on={current?.key === g.key} onPick={() => setOpen(false)} />
+              <MenuLink key={g.key} href={g.href} icon={g.icon} title={g.title} badge={g.badge} on={current?.key === g.key} onPick={() => setOpen(false)} />
             ))}
           </div>
         )}
@@ -80,7 +83,7 @@ export default function AppNav({ groups }: { groups: NavGroup[] }) {
   );
 }
 
-function MenuLink({ href, icon, title, on, onPick }: { href: string; icon: string; title: string; on: boolean; onPick: () => void }) {
+function MenuLink({ href, icon, title, on, onPick, badge }: { href: string; icon: string; title: string; on: boolean; onPick: () => void; badge?: number }) {
   return (
     <Link
       role="menuitem"
@@ -94,6 +97,7 @@ function MenuLink({ href, icon, title, on, onPick }: { href: string; icon: strin
         {icon}
       </span>
       <span className="flex-1">{title}</span>
+      {badge ? <span className="rounded-full bg-red-600 px-2 text-[11px] font-bold leading-5 text-white" title="Cảnh báo cần xem">{badge}</span> : null}
       {on && <span aria-hidden>✓</span>}
     </Link>
   );

@@ -1,6 +1,6 @@
 import { hasRole, isTopRole, type Roles } from "@/lib/auth";
 
-export type NavItem = { href: string; label: string };
+export type NavItem = { href: string; label: string; /** A small count shown on the menu entry (alerts waiting). */ badge?: number };
 
 const STAFF_CANTEEN: NavItem[] = [
   { href: "/sales", label: "Bán hàng" },
@@ -31,6 +31,7 @@ export function adminNav(roles: Roles): NavItem[] {
     return [
       { href: "/admin", label: "Tài khoản" },
       { href: "/admin/archives", label: "Lưu trữ" },
+      { href: "/admin/alerts", label: "Cảnh báo" },
       { href: "/admin/logs", label: "Nhật ký" },
     ];
   }

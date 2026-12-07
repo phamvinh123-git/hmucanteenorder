@@ -6,6 +6,8 @@ import IdleScreen from "./IdleScreen";
 import Brand from "./Brand";
 import { Role } from "@prisma/client";
 import { servicesFor } from "@/lib/services";
+import { hasRole } from "@/lib/auth";
+import { alertCount } from "@/lib/health";
 import { ROLE_LABEL } from "@/lib/roles";
 
 export default async function AppShell({
@@ -18,13 +20,16 @@ export default async function AppShell({
   children: React.ReactNode;
 }) {
   // The services this account uses; the menu (and the tabs inside the current service) is built from them.
+  // The admin sees how many alerts are waiting on the "Cảnh báo" entry.
+  const alerts = hasRole(roles, "ADMIN") ? await alertCount().catch(() => 0) : 0;
   const groups: NavGroup[] = servicesFor(roles).map((svc) => ({
     key: svc.key,
     title: svc.title,
     icon: svc.icon,
     href: svc.href,
     paths: svc.paths,
-    items: svc.items,
+    items: svc.items.map((item) => (item.href === "/admin/alerts" && alerts > 0 ? { ...item, badge: alerts } : item)),
+    badge: svc.key === "admin" && alerts > 0 ? alerts : undefined,
   }));
 
   return (
