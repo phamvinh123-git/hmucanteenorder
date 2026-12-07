@@ -185,15 +185,19 @@ export async function GET(req: NextRequest) {
   // Meals each student is owed (positive) or has too many of (negative) compared with what they bought.
   const allRegistrations = await prisma.mealRegistration.findMany({
     where: { studentId: { in: students.map((s) => s.id) } },
-    select: { id: true, studentId: true, totalSessions: true, selfOrder: true },
+    select: { id: true, studentId: true, totalSessions: true, selfOrder: true, createdAt: true },
   });
   const everOrdered = new Set(allRegistrations.map((r) => r.studentId));
-  // Only managers and admins see how meals add up against the package, so only they pay for working it out.
-  const balances = canAccessStats(session.roles) ? await registrationBalances(allRegistrations) : new Map<string, { missing: number }>();
-  const missingByStudent = new Map<string, number>();
+  // Only the latest package of each student is checked: older ones are history and are left alone.
+  const latest = new Map<string, (typeof allRegistrations)[number]>();
   for (const r of allRegistrations) {
-    missingByStudent.set(r.studentId, (missingByStudent.get(r.studentId) ?? 0) + (balances.get(r.id)?.missing ?? 0));
+    const cur = latest.get(r.studentId);
+    if (!r.selfOrder && (!cur || r.createdAt > cur.createdAt)) latest.set(r.studentId, r);
   }
+  // Only managers and admins see how meals add up against the package, so only they pay for working it out.
+  const balances = canAccessStats(session.roles) ? await registrationBalances([...latest.values()]) : new Map<string, { missing: number }>();
+  const missingByStudent = new Map<string, number>();
+  for (const r of latest.values()) missingByStudent.set(r.studentId, balances.get(r.id)?.missing ?? 0);
 
   // Counted for everyone in two queries: whole classes are imported, so there are many accounts.
   const ids = students.map((s) => s.id);

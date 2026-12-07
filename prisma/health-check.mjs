@@ -86,7 +86,7 @@ async function main() {
   const sessions = await prisma.mealSession.findMany({
     select: { id: true, studentId: true, registrationId: true, date: true, mealType: true, status: true, pickedUp: true, price: true, note: true, compensationForId: true },
   });
-  const regs = await prisma.mealRegistration.findMany({ select: { id: true, studentId: true, totalSessions: true, selfOrder: true } });
+  const regs = await prisma.mealRegistration.findMany({ select: { id: true, studentId: true, totalSessions: true, selfOrder: true, createdAt: true } });
   const userById = new Map(users.map((u) => [u.id, u]));
   const sessionById = new Map(sessions.map((s) => [s.id, s]));
   const regById = new Map(regs.map((r) => [r.id, r]));
@@ -117,15 +117,18 @@ async function main() {
   // packages: bought vs what the schedule holds
   const count = (regId, pred) => sessions.filter((s) => s.registrationId === regId && pred(s)).length;
   const officerIds = new Set(users.filter((u) => u.isOfficer).map((u) => u.id));
-  const mismatch = regs
-    .filter((r) => !r.selfOrder && !officerIds.has(r.studentId))
+  // Only the latest package of each student counts: older ones are history.
+  const latestOf = new Map();
+  for (const r of regs.filter((r) => !r.selfOrder)) if (!latestOf.has(r.studentId) || r.createdAt > latestOf.get(r.studentId).createdAt) latestOf.set(r.studentId, r);
+  const mismatch = [...latestOf.values()]
+    .filter((r) => !officerIds.has(r.studentId))
     .map((r) => {
       const removed = count(r.id, (s) => s.status === "CANCELLED" && s.note?.startsWith("Xóa thủ công"));
       const missing = r.totalSessions - removed - count(r.id, (s) => s.status === "COMPLETED") - count(r.id, (s) => s.status === "SCHEDULED");
       return { r, missing };
     })
     .filter((x) => x.missing !== 0);
-  check("Gói ăn của sinh viên lệch số buổi (thiếu hoặc dư so với đã mua; cán bộ không tính)", mismatch, (x) => `${userById.get(x.r.studentId)?.name ?? "?"} (mã ${userById.get(x.r.studentId)?.orderCode ?? "-"}): ${x.missing > 0 ? "thiếu" : "dư"} ${Math.abs(x.missing)} buổi`, 40);
+  check("Gói ăn gần nhất của sinh viên lệch số buổi (thiếu hoặc dư so với đã mua; gói cũ và cán bộ không tính)", mismatch, (x) => `${userById.get(x.r.studentId)?.name ?? "?"} (mã ${userById.get(x.r.studentId)?.orderCode ?? "-"}): ${x.missing > 0 ? "thiếu" : "dư"} ${Math.abs(x.missing)} buổi`, 40);
   const selfMismatch = regs
     .filter((r) => r.selfOrder)
     .filter((r) => r.totalSessions !== count(r.id, (s) => s.status !== "CANCELLED") + count(r.id, (s) => s.status === "CANCELLED" && s.note?.startsWith("Xóa thủ công")));

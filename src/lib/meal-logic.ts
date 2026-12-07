@@ -1084,9 +1084,17 @@ export async function auditSystem(): Promise<SystemAudit> {
   }
   const duplicates = [...dupByStudent].map(([id, slots]) => ({ ...ref.get(id)!, slots }));
 
+  // Only the latest package of each student is checked: older ones are history and are left alone.
+  const latestOf = new Map<string, (typeof registrations)[number]>();
+  for (const r of registrations) {
+    const cur = latestOf.get(r.studentId);
+    if (!cur || r.startDate > cur.startDate) latestOf.set(r.studentId, r);
+  }
+  const latestRegistrations = [...latestOf.values()];
+
   // Packages that do not add up
-  const balances = await registrationBalances(registrations);
-  const mismatches = registrations
+  const balances = await registrationBalances(latestRegistrations);
+  const mismatches = latestRegistrations
     .filter((r) => (balances.get(r.id)?.missing ?? 0) !== 0)
     .map((r) => {
       const b = balances.get(r.id)!;
@@ -1118,7 +1126,7 @@ export async function auditSystem(): Promise<SystemAudit> {
     const cur = firstByReg.get(s.registrationId);
     if (!cur || s.date.getTime() < cur.getTime()) firstByReg.set(s.registrationId, s.date);
   }
-  const startMismatch = registrations
+  const startMismatch = latestRegistrations
     .filter((r) => {
       const first = firstByReg.get(r.id);
       return first && localDateKey(first) !== localDateKey(r.startDate);
