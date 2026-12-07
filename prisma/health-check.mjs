@@ -104,17 +104,28 @@ async function main() {
   info(`Giá các buổi còn hiệu lực: ${prices.map(([p, n]) => `${Number(p).toLocaleString("vi-VN")}đ x${n}`).join(", ")}`);
   check("Buổi có giá 0 hoặc giá lẻ (không tròn nghìn)", live.filter((s) => s.price === 0 || s.price % 1000 !== 0), slot);
 
+  const mealsOf = group(sessions.filter((s) => s.status !== "CANCELLED"), (s) => s.studentId);
+  const last4 = (u) => String(u.phone).slice(-4);
+  const twins = [...group(students, (u) => fold(u.name)).values()].filter((l) => l.length > 1 && l.some((u) => !u.staffCode) && l.some((u) => u.staffCode));
+  check(
+    "Cùng họ tên, một tài khoản đăng nhập bằng số điện thoại (căng tin tạo trước), một tài khoản có mã SV: có thể là một người",
+    twins,
+    (l) => l.map((u) => `${u.name} [mã ${u.orderCode}, ${u.staffCode ?? "đt ..." + last4(u)}, ${(mealsOf.get(u.id) ?? []).length} buổi]`).join("  |  "),
+    60,
+  );
+
   // packages: bought vs what the schedule holds
   const count = (regId, pred) => sessions.filter((s) => s.registrationId === regId && pred(s)).length;
+  const officerIds = new Set(users.filter((u) => u.isOfficer).map((u) => u.id));
   const mismatch = regs
-    .filter((r) => !r.selfOrder)
+    .filter((r) => !r.selfOrder && !officerIds.has(r.studentId))
     .map((r) => {
       const removed = count(r.id, (s) => s.status === "CANCELLED" && s.note?.startsWith("Xóa thủ công"));
       const missing = r.totalSessions - removed - count(r.id, (s) => s.status === "COMPLETED") - count(r.id, (s) => s.status === "SCHEDULED");
       return { r, missing };
     })
     .filter((x) => x.missing !== 0);
-  check("Gói ăn lệch số buổi (thiếu hoặc dư so với đã mua)", mismatch, (x) => `${userById.get(x.r.studentId)?.name ?? "?"}: ${x.missing > 0 ? "thiếu" : "dư"} ${Math.abs(x.missing)} buổi`);
+  check("Gói ăn của sinh viên lệch số buổi (thiếu hoặc dư so với đã mua; cán bộ không tính)", mismatch, (x) => `${userById.get(x.r.studentId)?.name ?? "?"} (mã ${userById.get(x.r.studentId)?.orderCode ?? "-"}): ${x.missing > 0 ? "thiếu" : "dư"} ${Math.abs(x.missing)} buổi`, 40);
   const selfMismatch = regs
     .filter((r) => r.selfOrder)
     .filter((r) => r.totalSessions !== count(r.id, (s) => s.status !== "CANCELLED") + count(r.id, (s) => s.status === "CANCELLED" && s.note?.startsWith("Xóa thủ công")));
@@ -129,7 +140,6 @@ async function main() {
     }),
     slot,
   );
-  const officerIds = new Set(users.filter((u) => u.isOfficer).map((u) => u.id));
   check("Suất cán bộ không phải bữa trưa hoặc rơi vào thứ 7, chủ nhật", live.filter((s) => officerIds.has(s.studentId) && (s.mealType !== "LUNCH" || [0, 6].includes(s.date.getDay()))), slot);
   check("Đăng ký ăn của người không còn tài khoản", regs.filter((r) => !userById.has(r.studentId)), (r) => r.id);
 
@@ -162,12 +172,14 @@ async function main() {
 
   // ------------------------------------------------------------------ activity
   title("4. HOẠT ĐỘNG 7 NGÀY QUA");
-  const logs = await prisma.activityLog.findMany({ where: { createdAt: { gte: new Date(now - 7 * 86400000) } }, select: { action: true, userId: true, createdAt: true } });
+  const logs = await prisma.activityLog.findMany({ where: { createdAt: { gte: new Date(now - 7 * 86400000) } }, select: { action: true, userId: true, createdAt: true, detail: true } });
   info(`${logs.length} dòng nhật ký: ${[...group(logs, (l) => l.action)].map(([a, l]) => `${a} ${l.length}`).sort().slice(0, 14).join(", ")}`);
   const failed = logs.filter((l) => l.action === "LOGIN_FAILED");
   const failedBy = [...group(failed.filter((l) => l.userId), (l) => l.userId)].map(([id, l]) => [userById.get(id)?.name ?? id, l.length]).sort((a, b) => b[1] - a[1]);
   check("Tài khoản bị đăng nhập sai từ 10 lần trong 7 ngày (có thể bị dò mật khẩu)", failedBy.filter(([, n]) => n >= 10), ([n, c]) => `${n}: ${c} lần`);
   info(`Đăng nhập sai: ${failed.length} lần (${failed.filter((l) => !l.userId).length} lần không khớp tài khoản nào); đăng nhập đúng: ${logs.filter((l) => l.action === "LOGIN").length} lần`);
+  const unknown = [...group(failed.filter((l) => !l.userId), (l) => /"([^"]*)"/.exec(l.detail ?? "")?.[1] ?? "?")].map(([v, l]) => [v, l.length]).sort((a, b) => b[1] - a[1]);
+  if (unknown.length) info(`Các tên đăng nhập gõ vào nhưng không có tài khoản nào khớp (có thể là sinh viên chưa có trong danh sách): ${unknown.slice(0, 15).map(([v, n]) => `${v} x${n}`).join(", ")}`);
   for (const [action, text] of [["IMPORT_STUDENTS", "nhập danh sách"], ["CLOSE_MEAL_DAY", "hủy cơm cả ngày"], ["SELF_ORDER", "tự đăng ký online"]]) {
     const last = await prisma.activityLog.findFirst({ where: { action }, orderBy: { createdAt: "desc" }, select: { createdAt: true, detail: true } });
     info(`Lần ${text} gần nhất: ${last ? `${last.createdAt.toString().slice(0, 21)} - ${(last.detail ?? "").slice(0, 110)}` : "chưa có"}`);
