@@ -164,7 +164,11 @@ export default function HallMap({
         }
       >
         <div className="hall3d-floor" style={{ gridTemplateRows: rowFr }}>
-          {rows.map((row, ri) => (
+          {rows.map((row, ri) => {
+            // Courts a club holds are one area to it: its name once, in the middle, in place of the court names.
+            const held = row.filter((c) => !c.open && c.holder);
+            const named = held[Math.floor(held.length / 2)];
+            return (
             <div key={ri} className="hall3d-row" style={{ gridTemplateColumns: `repeat(${row.length}, 1fr)` }}>
               {row.map((c) => {
                 const on = selectedId === c.id;
@@ -189,16 +193,25 @@ export default function HallMap({
                     {HAS_NET.includes(c.kind) && <div className="hall3d-net" aria-hidden />}
                     {c.kind === "FOOTBALL" && <Goals />}
                     {c.kind === "BASKETBALL" && <Hoops />}
-                    <div className="hall3d-label">
-                      <b>{shortName(c.name)}</b>
-                      <span>{!c.open ? (c.holder ?? "Nghỉ hôm nay") : c.free > 0 ? `${c.free} ca trống` : "Hết ca"}</span>
-                    </div>
+                    {!c.open && c.holder ? (
+                      c === named && (
+                        <div className="hall3d-label">
+                          <b>{c.holder}</b>
+                        </div>
+                      )
+                    ) : (
+                      <div className="hall3d-label">
+                        <b>{shortName(c.name)}</b>
+                        <span>{!c.open ? "Nghỉ hôm nay" : c.free > 0 ? `${c.free} ca trống` : "Hết ca"}</span>
+                      </div>
+                    )}
                     {on && <div className="hall3d-tick" aria-hidden>✓</div>}
                   </div>
                 );
               })}
             </div>
-          ))}
+            );
+          })}
         </div>
       </div>
       </div>

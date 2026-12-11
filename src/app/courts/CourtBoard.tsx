@@ -336,14 +336,16 @@ export default function CourtBoard({ mode }: { mode: Mode }) {
 
       {court && (
         <section>
-          <Step n={4} title="Chọn ca" hint={court.name} />
+          <Step n={4} title="Chọn ca" hint={(!court.open && holderOf(court.kind, dayOfKey(day))) || court.name} />
           {court.open && mode && !court.canBook && court.blockReason && (
             <p className="mb-3 rounded-2xl bg-amber-50 px-4 py-3 text-sm text-amber-800 animate-pop-in">🔒 {court.blockReason}</p>
           )}
           {!court.open ? (
             <div className="rounded-2xl border border-dashed border-slate-300 bg-slate-50 p-4 text-sm text-slate-500 animate-pop-in">
-              {court.name} không cho thuê vào {WEEKDAYS.find((w) => w.day === dayOfKey(day))?.label}
-              {holderOf(court.kind, dayOfKey(day)) ? ` (${holderOf(court.kind, dayOfKey(day))} dùng sân)` : ""}. Sân cho thuê vào{" "}
+              {holderOf(court.kind, dayOfKey(day))
+                ? `${holderOf(court.kind, dayOfKey(day))} dùng sân vào ${WEEKDAYS.find((w) => w.day === dayOfKey(day))?.label}.`
+                : `${court.name} không cho thuê vào ${WEEKDAYS.find((w) => w.day === dayOfKey(day))?.label}.`}{" "}
+              Sân cho thuê vào{" "}
               <b>{openDaysLabel(court.openDays)}</b>.
               <button
                 onClick={() => {
