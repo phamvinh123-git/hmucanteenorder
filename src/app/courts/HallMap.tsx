@@ -17,6 +17,8 @@ export type HallCourt = {
   open: boolean;
   /** Free slots left that day. */
   free: number;
+  /** The club that has the court that day (a closed court). */
+  holder?: string | null;
 };
 
 /** "Sân bóng bàn 1" as "Bóng bàn 1". */
@@ -173,7 +175,7 @@ export default function HallMap({
                     role="button"
                     tabIndex={0}
                     aria-pressed={on}
-                    aria-label={`${c.name}: ${!c.open ? "nghỉ hôm nay" : c.free > 0 ? `${c.free} ca trống` : "hết ca"}`}
+                    aria-label={`${c.name}: ${!c.open ? (c.holder ?? "nghỉ hôm nay") : c.free > 0 ? `${c.free} ca trống` : "hết ca"}`}
                     onClick={() => onPick(c.id)}
                     onKeyDown={(e) => {
                       if (e.key === "Enter" || e.key === " ") {
@@ -189,7 +191,7 @@ export default function HallMap({
                     {c.kind === "BASKETBALL" && <Hoops />}
                     <div className="hall3d-label">
                       <b>{shortName(c.name)}</b>
-                      <span>{!c.open ? "Nghỉ hôm nay" : c.free > 0 ? `${c.free} ca trống` : "Hết ca"}</span>
+                      <span>{!c.open ? (c.holder ?? "Nghỉ hôm nay") : c.free > 0 ? `${c.free} ca trống` : "Hết ca"}</span>
                     </div>
                     {on && <div className="hall3d-tick" aria-hidden>✓</div>}
                   </div>

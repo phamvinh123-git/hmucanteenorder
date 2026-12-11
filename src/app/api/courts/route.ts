@@ -16,7 +16,7 @@ import {
   slotStartsAt,
 } from "@/lib/courts";
 import { hallSettings, overlaps, penaltyOf, windowProblem } from "@/lib/hall";
-import { allocationsOn, isIndividualKind } from "@/lib/hall-rules";
+import { isIndividualKind } from "@/lib/hall-rules";
 
 // The booking board of one day: every active court with its slots and who holds each one.
 export async function GET(req: NextRequest) {
@@ -64,7 +64,6 @@ export async function GET(req: NextRequest) {
 
   return NextResponse.json({
     mode: courtBookingMode(session.roles),
-    allocations: allocationsOn(day.getDay()),
     courts: courts.map((c) => ({
       id: c.id,
       name: c.name,

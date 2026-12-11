@@ -13,6 +13,7 @@ import {
   type ViolationType,
 } from "@/lib/hall-rules";
 import PhotoPicker from "./PhotoPicker";
+import WeekPlan from "./WeekPlan";
 import { btnPrimary, call, fmtIso, input, post } from "./shared";
 
 type Me = {
@@ -145,6 +146,8 @@ export default function HallRulesTab() {
           </div>
         </section>
       )}
+
+      <WeekPlan />
 
       <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
         <h2 className="font-semibold text-slate-800">Phản ánh, báo sự cố</h2>

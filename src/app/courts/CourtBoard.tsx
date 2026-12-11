@@ -4,7 +4,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { localDateKey } from "@/lib/client-session-rules";
 import { COURT_KINDS, openDaysLabel, WEEKDAYS, type CourtKind, needsCaptain } from "@/lib/court-kinds";
 import HallMap from "./HallMap";
-import { MAX_PLAYERS, MIN_PLAYERS } from "@/lib/hall-rules";
+import WeekPlan from "./WeekPlan";
+import { holderOf, MAX_PLAYERS, MIN_PLAYERS } from "@/lib/hall-rules";
 import { btnGhost, btnPrimary, call, confirmCancel, dayOfKey, fmtKey, input, post, STATUS_LABEL, type Mode, type Status } from "./shared";
 
 type BoardSlot = {
@@ -110,7 +111,6 @@ export default function CourtBoard({ mode }: { mode: Mode }) {
   const [notice, setNotice] = useState<string | null>(null);
   const [celebrate, setCelebrate] = useState(0);
   const firstLoad = useRef(true);
-  const [allocations, setAllocations] = useState<string[]>([]);
   const [members, setMembers] = useState<{ id: string; name: string; classCode: string | null; code: string }[]>([]);
   const [memberCode, setMemberCode] = useState("");
   const [memberError, setMemberError] = useState<string | null>(null);
@@ -135,7 +135,6 @@ export default function CourtBoard({ mode }: { mode: Mode }) {
     }
     const list: BoardCourt[] = r.data.courts;
     setCourts(list);
-    setAllocations(r.data.allocations ?? []);
     setError(null);
     // The first time: if the sport shown is not lent out today, start on the next day it is.
     if (firstLoad.current) {
@@ -307,11 +306,7 @@ export default function CourtBoard({ mode }: { mode: Mode }) {
         </section>
       )}
 
-      {activeKind === "HALL" && allocations.length > 0 && (
-        <div className="rounded-2xl bg-blue-50 px-4 py-3 text-xs text-blue-800">
-          <b>Lịch cố định ngày {fmtKey(day)}:</b> {allocations.join(" · ")}
-        </div>
-      )}
+      {activeKind === "HALL" && <WeekPlan today={dayOfKey(day)} />}
 
       {kindCourts.length > 0 && (
         <section>
@@ -325,6 +320,7 @@ export default function CourtBoard({ mode }: { mode: Mode }) {
                 name: c.name,
                 kind: c.kind,
                 open: c.open,
+                holder: holderOf(c.kind, dayOfKey(day)),
                 free: c.slots.filter((s) => !s.booking && !s.past && !s.priority).length,
               }))}
               selectedId={court?.id ?? null}
@@ -356,7 +352,8 @@ export default function CourtBoard({ mode }: { mode: Mode }) {
           )}
           {!court.open ? (
             <div className="rounded-2xl border border-dashed border-slate-300 bg-slate-50 p-4 text-sm text-slate-500 animate-pop-in">
-              {court.name} không cho thuê vào {WEEKDAYS.find((w) => w.day === dayOfKey(day))?.label}. Sân cho thuê vào{" "}
+              {court.name} không cho thuê vào {WEEKDAYS.find((w) => w.day === dayOfKey(day))?.label}
+              {holderOf(court.kind, dayOfKey(day)) ? ` (${holderOf(court.kind, dayOfKey(day))} dùng sân)` : ""}. Sân cho thuê vào{" "}
               <b>{openDaysLabel(court.openDays)}</b>.
               <button
                 onClick={() => {

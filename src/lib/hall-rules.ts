@@ -29,11 +29,20 @@ export const CLUBS: Club[] = [
   { key: "VNN", name: "Đội Võ Nhất Nam", days: [2, 4], time: "17:00 – 20:00", area: "khu 3 sân bóng bàn" },
 ];
 
-/** What is fixed on a weekday, for the calendar. */
-export function allocationsOn(weekday: number) {
-  const list = CLUBS.filter((c) => c.days.includes(weekday)).map((c) => `${c.name} (${c.time}, ${c.area})`);
-  if (weekday === 5) list.push("Bóng rổ chơi tự do (pick-up) cùng CLB HBC, không cần đăng ký");
-  return list;
+/** The club holding a court of this kind on a weekday, or null: HBC takes the whole floor, Võ Nhất Nam the table tennis area. */
+export function holderOf(kind: string, weekday: number) {
+  const club = CLUBS.find((c) => c.days.includes(weekday) && (c.key === "HBC" ? isIndividualKind(kind) : kind === "TABLE_TENNIS"));
+  return club?.name ?? null;
+}
+
+/** Who has the hall on a weekday, for the weekly timetable: the clubs' fixed times, then what is booked on the website. */
+export function dayPlan(weekday: number): { who: string; time: string; note: string; club: boolean }[] {
+  const plan = CLUBS.filter((c) => c.days.includes(weekday)).map((c) => ({ who: c.name, time: c.time, note: c.area, club: true }));
+  if (weekday === 5) plan.push({ who: "Bóng rổ chơi tự do", time: "17:00 – 20:00", note: "cùng CLB HBC, không cần đăng ký", club: true });
+  const time = weekday === 0 || weekday === 6 ? "14:00 – 20:00" : "17:00 – 20:00";
+  const sports = [KIND_DAYS.BADMINTON.includes(weekday) && "Cầu lông", KIND_DAYS.TABLE_TENNIS.includes(weekday) && "Bóng bàn"].filter(Boolean);
+  if (sports.length > 0) plan.push({ who: sports.join(", "), time, note: "đăng ký trên web", club: false });
+  return plan;
 }
 
 export type ViolationType =
