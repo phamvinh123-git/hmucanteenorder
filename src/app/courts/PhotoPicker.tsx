@@ -3,8 +3,9 @@
 import { useState } from "react";
 import { uploadPhoto } from "./shared";
 
-/** Pick up to `max` photos; each is shrunk and sent at once, `onChange` gets the ids. Give it a new key to empty it. */
-export default function PhotoPicker({ max, onChange }: { max: number; onChange: (ids: string[]) => void }) {
+/** Pick up to `max` photos; each is shrunk and sent at once, `onChange` gets the ids. Give it a new key to empty it.
+ * With `camera`, a phone opens the camera instead of the photo library. */
+export default function PhotoPicker({ max, onChange, camera = false }: { max: number; onChange: (ids: string[]) => void; camera?: boolean }) {
   const [ids, setIds] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -32,11 +33,12 @@ export default function PhotoPicker({ max, onChange }: { max: number; onChange: 
       ))}
       {ids.length < max && (
         <label className="cursor-pointer rounded-lg border border-dashed border-slate-300 px-3 py-2 text-slate-600 hover:border-red-400">
-          {busy ? "Đang tải ảnh..." : "📷 Thêm ảnh"}
+          {busy ? "Đang tải ảnh..." : camera ? "📷 Chụp ảnh" : "📷 Thêm ảnh"}
           <input
             type="file"
             accept="image/*"
-            multiple={max > 1}
+            capture={camera ? "environment" : undefined}
+            multiple={max > 1 && !camera}
             disabled={busy}
             onChange={(e) => {
               add(e.target.files);

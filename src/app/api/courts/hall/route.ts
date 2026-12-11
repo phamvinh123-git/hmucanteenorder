@@ -4,8 +4,8 @@ import { startOfDay, subDays } from "date-fns";
 import { prisma } from "@/lib/db";
 import { getSession } from "@/lib/auth";
 import { canCoordinateHall, LIVE_STATUSES, parseDayKey, slotStartsAt, TIME_RE } from "@/lib/courts";
-import { findPerson, hallSettings, membersOf, overlaps } from "@/lib/hall";
-import { CLUBS, clubStanding, INDIVIDUAL_KINDS, userPenalty, VIOLATIONS, type ViolationType } from "@/lib/hall-rules";
+import { findPerson, hallSettings, lateMinutes, membersOf, overlaps, rosters } from "@/lib/hall";
+import { CLUBS, clubStanding, INDIVIDUAL_KINDS, limitsOf, userPenalty, VIOLATIONS, type ViolationType } from "@/lib/hall-rules";
 import { localDateKey } from "@/lib/client-session-rules";
 import { logActivity } from "@/lib/log";
 
@@ -29,7 +29,7 @@ export async function GET() {
     prisma.courtBooking.findMany({
       where: { status: "APPROVED", date: { gte: subDays(today, 7), lte: today }, court: { kind: { in: INDIVIDUAL_KINDS } } },
       orderBy: [{ date: "desc" }, { createdAt: "desc" }],
-      include: { court: { select: { name: true } }, slot: true, user: { select: { name: true, phone: true, classCode: true } } },
+      include: { court: { select: { name: true } }, slot: true },
     }),
     prisma.violation.findMany({ where: { createdAt: { gte: subDays(now, 183) } }, orderBy: { createdAt: "desc" } }),
     prisma.hallBlock.findMany({ where: { date: { gte: today } }, orderBy: [{ date: "asc" }, { startTime: "asc" }] }),
@@ -45,19 +45,23 @@ export async function GET() {
     (await prisma.user.findMany({ where: { id: { in: ids } }, select: { id: true, name: true, phone: true, classCode: true } })).map((u) => [u.id, u]),
   );
 
+  const finished = sessions.filter((b) => slotStartsAt(b.date, b.slot.endTime) <= now);
+  const rosterOf = await rosters(finished);
+
   return NextResponse.json({
     settings,
-    sessions: sessions
-      .filter((b) => slotStartsAt(b.date, b.slot.endTime) <= now)
+    sessions: finished
       .map((b) => ({
         id: b.id,
         date: b.date,
         court: b.court.name,
         time: `${b.slot.startTime} – ${b.slot.endTime}`,
-        user: b.user,
-        members: membersOf(b.members).map((m) => m.name),
+        people: rosterOf(b),
+        checkinPhotoId: b.checkinPhotoId,
+        late: lateMinutes(b.date, b.slot.startTime, b.checkinAt),
         photoId: b.checkoutPhotoId,
-        recorded: violations.filter((v) => v.bookingId === b.id).map((v) => v.type),
+        short: rosterOf(b).length < limitsOf(settings).minPlayers,
+        recorded: violations.filter((v) => v.bookingId === b.id).map((v) => ({ type: v.type, userId: v.userId })),
       })),
     violations: violations.slice(0, 60).map((v) => {
       const penalty = v.userId ? userPenalty(violations.filter((x) => x.userId === v.userId)) : null;
@@ -89,6 +93,8 @@ const actionSchema = z.discriminatedUnion("action", [
     note: z.string().trim().max(300).optional(),
     /** Exactly one of these says who: a finished session, a code / phone number, or a club. */
     bookingId: z.string().optional(),
+    /** With a bookingId: which of those listed; whoever registered it when left out. */
+    userId: z.string().optional(),
     code: z.string().trim().max(30).optional(),
     clubKey: z.enum(["HBC", "VNN"]).optional(),
   }),
@@ -100,6 +106,10 @@ const actionSchema = z.discriminatedUnion("action", [
     securityPhone: z.string().trim().max(60),
     maxDaysAhead: z.number().int().min(1).max(14),
     minDaysAhead: z.number().int().min(0).max(14),
+    minPlayers: z.number().int().min(1).max(30),
+    maxPlayers: z.number().int().min(1).max(30),
+    maxPerDay: z.number().int().min(1).max(6),
+    maxPerWeek: z.number().int().min(1).max(30),
   }),
 ]);
 
@@ -137,12 +147,13 @@ export async function POST(req: NextRequest) {
   if (a.action === "violation") {
     let userId: string | null = null;
     if (a.bookingId) {
-      const booking = await prisma.courtBooking.findUnique({ where: { id: a.bookingId }, select: { userId: true } });
+      const booking = await prisma.courtBooking.findUnique({ where: { id: a.bookingId }, select: { userId: true, members: true } });
       if (!booking) return bad("Không tìm thấy lượt đặt.", 404);
-      if (await prisma.violation.findFirst({ where: { bookingId: a.bookingId, type: a.type }, select: { id: true } })) {
-        return bad("Lỗi này đã được ghi cho ca đó.", 409);
+      userId = a.userId ?? booking.userId;
+      if (userId !== booking.userId && !membersOf(booking.members).some((m) => m.userId === userId)) return bad("Người này không có trong ca đó.");
+      if (await prisma.violation.findFirst({ where: { bookingId: a.bookingId, type: a.type, userId }, select: { id: true } })) {
+        return bad("Lỗi này đã được ghi cho người đó ở ca này.", 409);
       }
-      userId = booking.userId;
     } else if (a.code) {
       const person = await findPerson(a.code);
       if (!person) return bad("Không tìm thấy tài khoản này.", 404);
@@ -166,7 +177,8 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ ok: true });
   }
   if (a.minDaysAhead > a.maxDaysAhead) return bad("Số ngày tối thiểu không được lớn hơn tối đa.");
-  const values = { unionContact: a.unionContact, securityPhone: a.securityPhone, maxDaysAhead: String(a.maxDaysAhead), minDaysAhead: String(a.minDaysAhead) };
+  if (a.minPlayers > a.maxPlayers) return bad("Số người tối thiểu không được lớn hơn tối đa.");
+  const values = Object.fromEntries(Object.entries(a).filter(([key]) => key !== "action").map(([key, value]) => [key, String(value)]));
   await prisma.$transaction(
     Object.entries(values).map(([key, value]) => prisma.setting.upsert({ where: { key: `hall.${key}` }, create: { key: `hall.${key}`, value }, update: { value } })),
   );

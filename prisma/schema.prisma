@@ -155,6 +155,12 @@ model CourtBooking {
   members      Json?
   /// Photo of the clean court sent after the session.
   checkoutPhotoId String?
+  checkoutAt      DateTime?
+  /// Photo taken on arrival, and when it was first sent.
+  checkinPhotoId  String?
+  checkinAt       DateTime?
+  /// The registering person's contact number, when the account has none of its own.
+  phone           String?
 
   @@index([date])
   @@index([userId])
@@ -204,6 +210,9 @@ model Inspection {
   inspectorId String
   note        String
   photoIds    String[] @default([])
+  /// Which part of the hall was checked, and how it was found: OK, ATTENTION or BROKEN.
+  area        String?
+  condition   String?
   createdAt   DateTime @default(now())
 }
 

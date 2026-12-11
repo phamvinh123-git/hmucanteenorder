@@ -131,14 +131,14 @@ const mondayOf = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate(
  * Mục II.2 limits for the person registering. `mine` are their live bookings (any court of these sports) around that
  * week. Returns why not, or null.
  */
-export function limitProblem(mine: { date: Date; startTime: string }[], date: Date, startTime: string): string | null {
+export function limitProblem(mine: { date: Date; startTime: string }[], date: Date, startTime: string, limits: Limits = DEFAULT_LIMITS): string | null {
   const hour = Number(startTime.slice(0, 2));
   const today = mine.filter((b) => sameDay(b.date, date));
-  if (today.length >= MAX_PER_DAY) return `Mỗi người được đăng ký tối đa ${MAX_PER_DAY} ca một ngày.`;
+  if (today.length >= limits.maxPerDay) return `Mỗi người được đăng ký tối đa ${limits.maxPerDay} ca một ngày.`;
   if (today.some((b) => Number(b.startTime.slice(0, 2)) === hour)) return "Bạn đã đăng ký một ca cùng giờ ở sân khác.";
-  if (today.length === 1 && Math.abs(Number(today[0].startTime.slice(0, 2)) - hour) !== 1) return "Hai ca trong cùng một ngày phải liên tiếp nhau.";
+  if (today.length > 0 && !today.some((b) => Math.abs(Number(b.startTime.slice(0, 2)) - hour) === 1)) return "Các ca trong cùng một ngày phải liên tiếp nhau.";
   const week = mondayOf(date).getTime();
-  if (mine.filter((b) => mondayOf(b.date).getTime() === week).length >= MAX_PER_WEEK) return `Mỗi người được đăng ký tối đa ${MAX_PER_WEEK} ca một tuần.`;
+  if (mine.filter((b) => mondayOf(b.date).getTime() === week).length >= limits.maxPerWeek) return `Mỗi người được đăng ký tối đa ${limits.maxPerWeek} ca một tuần.`;
   return null;
 }
 
@@ -150,5 +150,37 @@ export const DEFAULT_SETTINGS = {
   minDaysAhead: "0",
   unionContact: "",
   securityPhone: "",
+  /** The limits of Mục II.2, which the Liên chi đoàn may tighten or loosen. */
+  minPlayers: String(MIN_PLAYERS),
+  maxPlayers: String(MAX_PLAYERS),
+  maxPerDay: String(MAX_PER_DAY),
+  maxPerWeek: String(MAX_PER_WEEK),
 };
 export type Settings = typeof DEFAULT_SETTINGS;
+
+export type Limits = { minPlayers: number; maxPlayers: number; maxPerDay: number; maxPerWeek: number };
+export const DEFAULT_LIMITS: Limits = { minPlayers: MIN_PLAYERS, maxPlayers: MAX_PLAYERS, maxPerDay: MAX_PER_DAY, maxPerWeek: MAX_PER_WEEK };
+
+export function limitsOf(settings: Settings): Limits {
+  const out = { ...DEFAULT_LIMITS };
+  for (const key of Object.keys(out) as (keyof Limits)[]) {
+    const n = Number.parseInt(settings[key], 10);
+    if (n >= 1 && n <= 30) out[key] = n;
+  }
+  return out;
+}
+
+/** Arriving later than this after the start of the session is a violation (Mục IV). */
+export const LATE_ARRIVAL_MINUTES = 10;
+/** The photo on arrival may be sent from this long before the session starts. */
+export const CHECKIN_EARLY_MINUTES = 15;
+
+/** What Đội Xung kích reports about the hall. */
+export const INSPECT_AREAS = ["Toàn nhà thi đấu", "Sân cầu lông", "Khu bóng bàn", "Sân bóng rổ", "Đèn, nước, vệ sinh"];
+export const CONDITIONS: Record<string, string> = { OK: "Tốt", ATTENTION: "Cần xử lý", BROKEN: "Hư hỏng" };
+
+/** The Vietnamese mobile number in what was typed, or null. */
+export function normPhone(value: string) {
+  const phone = value.replace(/[\s.\-()]/g, "").replace(/^\+?84/, "0");
+  return /^0\d{9}$/.test(phone) ? phone : null;
+}

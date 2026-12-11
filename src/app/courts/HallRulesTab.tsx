@@ -4,13 +4,12 @@ import Hint from "@/components/Hint";
 import { useCallback, useEffect, useState } from "react";
 import {
   CLUB_POINTS,
+  DEFAULT_LIMITS,
   FREE_CANCEL_HOURS,
+  LATE_ARRIVAL_MINUTES,
   LATE_CANCEL_HOURS,
-  MAX_PER_DAY,
-  MAX_PER_WEEK,
-  MAX_PLAYERS,
-  MIN_PLAYERS,
   VIOLATIONS,
+  type Limits,
   type ViolationType,
 } from "@/lib/hall-rules";
 import PhotoPicker from "./PhotoPicker";
@@ -21,7 +20,8 @@ type Me = {
   unionContact: string;
   securityPhone: string;
   violations: { id: string; type: string; note: string | null; createdAt: string }[];
-  penalty: { lockedUntil: string | null; reason: string };
+  penalty: { lockedUntil: string | null; reason: string; counted: number };
+  limits: Limits;
   clubs: { key: string; name: string; points: number; lockedUntil: string | null }[];
 };
 
@@ -33,7 +33,7 @@ export const REPORT_CATEGORIES = [
   { key: "SUGGESTION", label: "Góp ý cải thiện" },
 ] as const;
 
-const SECTIONS: { title: string; lines: string[] }[] = [
+const sections = (limits: Limits): { title: string; lines: string[] }[] => [
   {
     title: "Thời gian và phân bổ",
     lines: [
@@ -49,17 +49,19 @@ const SECTIONS: { title: string; lines: string[] }[] = [
     title: "Đăng ký",
     lines: [
       "CLB, đội có lịch cố định: nộp đơn giấy theo mẫu của Liên chi đoàn (không đăng ký trên web) từ ngày 20 đến 25 hàng tháng cho tháng sau; đơn có hiệu lực khi Liên chi đoàn xác nhận và Phòng TC-HC-QT phê duyệt trước buổi đầu ít nhất 3 ngày. Hủy buổi: báo trước ít nhất 24 giờ.",
-      `Cá nhân, nhóm (cầu lông, bóng bàn): mỗi ca từ ${MIN_PLAYERS} đến ${MAX_PLAYERS} người, người đại diện khai đủ thành viên.`,
-      `Mỗi người tối đa ${MAX_PER_DAY} ca liên tiếp một ngày và ${MAX_PER_WEEK} ca một tuần. Liên chi đoàn duyệt danh sách và được hủy lượt trùng, thiếu người hoặc quá giới hạn.`,
+      `Cá nhân, nhóm (cầu lông, bóng bàn): mỗi ca từ ${limits.minPlayers} đến ${limits.maxPlayers} người; danh sách ghi họ tên, mã sinh viên, số điện thoại của người đại diện và người tham gia.`,
+      `Mỗi người tối đa ${limits.maxPerDay} ca liên tiếp một ngày và ${limits.maxPerWeek} ca một tuần, tính cả ca mình đăng ký và ca được người khác ghi tên.`,
+      "Bị ghi tên mà không tham gia: vào Lịch của tôi, bấm \"Tôi không tham gia\" trước giờ chơi.",
       `Hủy ca trên web trước ít nhất ${FREE_CANCEL_HOURS} giờ; hủy khi còn dưới ${LATE_CANCEL_HOURS} giờ là một vi phạm.`,
-      "Người đại diện chịu trách nhiệm về cả nhóm và gửi ảnh check-out sau ca.",
+      "Người đại diện chịu trách nhiệm về cả nhóm.",
     ],
   },
   {
     title: "Sử dụng sân",
     lines: [
       "Trước ca: kiểm tra mặt sân, thiết bị; nếu hư hỏng hoặc chưa dọn thì phản ánh ngay ở mục bên dưới (kèm ảnh).",
-      "Sau ca: gửi ảnh mặt sân đã dọn (trên web và nhóm Zalo). CLB gửi ảnh và video đầu buổi, cuối buổi lên Zalo trong 20 phút.",
+      `Đến sân: chụp ảnh check-in trong Lịch của tôi; vào trễ quá ${LATE_ARRIVAL_MINUTES} phút là vi phạm.`,
+      "Sau ca: chụp ảnh check-out mặt sân đã dọn. CLB gửi ảnh và video đầu buổi, cuối buổi lên Zalo trong 20 phút.",
       "Ca cuối (20h): thu gom rác, tắt đèn, khóa van nước.",
       "Đi giày đế mềm, trang phục thể thao; không ăn uống trên sân, không kẹo cao su, thuốc lá, đồ uống có cồn, chất cháy nổ. Sân có camera 24/7.",
       "Chỉ cán bộ, giảng viên, sinh viên của trường. Giao hữu, giải đấu phải đăng ký danh sách khách với bảo vệ.",
@@ -71,7 +73,8 @@ const SECTIONS: { title: string; lines: string[] }[] = [
     lines: [
       `CLB, đội: ${CLUB_POINTS} điểm mỗi tháng. Trừ 0,5 (sai thủ tục, hủy muộn, trễ quá 10 phút), trừ 1 (không gửi ảnh/video, bỏ ca, để rác, sai giày, không trả thiết bị), trừ 2 (không tắt đèn, khóa nước; thuốc lá, rượu bia; đưa người ngoài vào; gây gổ).`,
       "Tổng điểm tháng dưới 8: khóa 1 tuần tháng sau; dưới 6: khóa 2 tuần; dưới 5: khóa 1 tháng và báo cáo Phòng TC-HC-QT.",
-      "Cá nhân: hủy muộn, bỏ ca, không check-out, sai giày hoặc để rác: lần 1 nhắc nhở, lần 2 khóa đăng ký 2 tuần, tái phạm khóa 1 tháng.",
+      "Cá nhân: hủy muộn, bỏ ca, không check-out, sai giày hoặc để rác: lần 1 cảnh cáo, lần 2 khóa quyền mượn sân 2 tuần, tiếp diễn khóa 1 tháng.",
+      "Người đang bị khóa không được đăng ký và không được ghi tên cùng người khác.",
       "Ứng xử thiếu văn hóa, chiếm sân, đưa người ngoài vào: cảnh cáo, khóa đăng ký ít nhất 1 tháng. Làm hư hỏng phải đền bù 100%.",
     ],
   },
@@ -182,7 +185,7 @@ export default function HallRulesTab() {
           Quy định nhà thi đấu
           <Hint>Tóm tắt văn bản của Ban Chấp hành Liên chi đoàn Phân hiệu, ngày 09/12/2026.</Hint>
         </h2>
-        {SECTIONS.map((s) => (
+        {sections(me?.limits ?? DEFAULT_LIMITS).map((s) => (
           <details key={s.title} className="mt-2 rounded-xl bg-slate-50 px-3 py-2">
             <summary className="cursor-pointer font-medium text-slate-700">{s.title}</summary>
             <ul className="mt-1 list-disc space-y-1 pl-5 text-slate-600">

@@ -1,8 +1,7 @@
 import { addDays, differenceInCalendarDays, startOfDay } from "date-fns";
 import { prisma } from "@/lib/db";
-import { LIVE_STATUSES } from "@/lib/courts";
-import { COURT_BOOK_DAYS_AHEAD } from "@/lib/courts";
-import { DEFAULT_SETTINGS, INDIVIDUAL_KINDS, userPenalty, type Settings } from "@/lib/hall-rules";
+import { COURT_BOOK_DAYS_AHEAD, LIVE_STATUSES, slotStartsAt } from "@/lib/courts";
+import { DEFAULT_SETTINGS, INDIVIDUAL_KINDS, LATE_ARRIVAL_MINUTES, userPenalty, type Settings } from "@/lib/hall-rules";
 
 // Server side of the hall rules: the settings, who a code belongs to, the bookings that count towards a person's limits.
 
@@ -40,13 +39,13 @@ export async function findPerson(code: string) {
   const compact = code.replace(/[\s.\-()\u200B-\u200D\uFEFF\u00A0]/g, "");
   if (compact.length < 6) return null;
   const phone = compact.replace(/^\+?84/, "0");
-  const select = { id: true, name: true, classCode: true, active: true, phone: true, staffCode: true } as const;
+  const select = { id: true, name: true, classCode: true, className: true, active: true, phone: true, staffCode: true } as const;
   const user =
     (await prisma.user.findUnique({ where: { phone }, select })) ?? (await prisma.user.findUnique({ where: { staffCode: compact.toUpperCase() }, select }));
   return user?.active ? user : null;
 }
 
-export type Member = { userId: string; name: string; code: string };
+export type Member = { userId: string; name: string; code: string; phone?: string };
 export function membersOf(value: unknown): Member[] {
   if (!Array.isArray(value)) return [];
   return value.filter((m): m is Member => !!m && typeof m === "object" && typeof (m as Member).userId === "string" && typeof (m as Member).name === "string");
@@ -73,4 +72,53 @@ export async function ownPhotos(userId: string, ids: string[]) {
   if (ids.length === 0) return [];
   const rows = await prisma.photo.findMany({ where: { id: { in: ids }, ownerId: userId }, select: { id: true } });
   return rows.map((r) => r.id);
+}
+
+/** An account's own number; the code that stands in for a missing one does not count. */
+export const accountPhone = (u: { phone: string; staffCode: string | null }) => (u.phone === u.staffCode ? null : u.phone);
+
+export type Person = { userId: string; name: string; code: string; classCode: string | null; phone: string | null; owner: boolean };
+type Listed = { userId: string; members: unknown; phone: string | null };
+
+/** The registration table of bookings: whoever registered first, then those playing with them. */
+export async function rosters(bookings: Listed[]) {
+  const ids = [...new Set(bookings.flatMap((b) => [b.userId, ...membersOf(b.members).map((m) => m.userId)]))];
+  const rows = await prisma.user.findMany({ where: { id: { in: ids } }, select: { id: true, name: true, phone: true, staffCode: true, classCode: true, className: true } });
+  const users = new Map(rows.map((u) => [u.id, u]));
+  const person = (userId: string, typed: string | null, owner: boolean, name = "?"): Person => {
+    const u = users.get(userId);
+    return {
+      userId,
+      owner,
+      name: u?.name ?? name,
+      code: u ? (u.staffCode ?? u.phone) : "",
+      classCode: u?.classCode ?? u?.className ?? null,
+      phone: (u && accountPhone(u)) ?? typed,
+    };
+  };
+  return (b: Listed) => [person(b.userId, b.phone, true), ...membersOf(b.members).map((m) => person(m.userId, m.phone ?? null, false, m.name))];
+}
+
+/** The number last written down for someone whose account has none: their own entry first, else a friend's. */
+export async function writtenPhone(userId: string) {
+  const own = await prisma.courtBooking.findFirst({ where: { userId, phone: { not: null } }, orderBy: { createdAt: "desc" }, select: { phone: true } });
+  if (own?.phone) return own.phone;
+  const recent = await prisma.courtBooking.findMany({
+    where: { court: { kind: { in: INDIVIDUAL_KINDS } } },
+    orderBy: { createdAt: "desc" },
+    take: 500,
+    select: { members: true },
+  });
+  for (const b of recent) {
+    const phone = membersOf(b.members).find((m) => m.userId === userId)?.phone;
+    if (phone) return phone;
+  }
+  return null;
+}
+
+/** Minutes late of the arrival photo, 0 when it was in time. */
+export function lateMinutes(date: Date, startTime: string, checkinAt: Date | null) {
+  if (!checkinAt) return 0;
+  const minutes = Math.floor((checkinAt.getTime() - slotStartsAt(date, startTime).getTime()) / 60000);
+  return minutes > LATE_ARRIVAL_MINUTES ? minutes : 0;
 }

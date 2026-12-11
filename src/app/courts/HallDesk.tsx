@@ -3,22 +3,55 @@
 import Hint from "@/components/Hint";
 import { useCallback, useEffect, useState } from "react";
 import { localDateKey } from "@/lib/client-session-rules";
-import { CLUB_POINTS, CLUBS, VIOLATIONS, type ViolationType } from "@/lib/hall-rules";
+import { CLUB_POINTS, CLUBS, CONDITIONS, INSPECT_AREAS, VIOLATIONS, type ViolationType } from "@/lib/hall-rules";
+import DayList, { SessionPhoto } from "./DayList";
+import Roster, { type Person } from "./Roster";
 import { REPORT_CATEGORIES } from "./HallRulesTab";
 import PhotoPicker from "./PhotoPicker";
 import { btnGhost, btnPrimary, call, fmtIso, input, post } from "./shared";
 
+type SettingKey = "unionContact" | "securityPhone" | "maxDaysAhead" | "minDaysAhead" | "minPlayers" | "maxPlayers" | "maxPerDay" | "maxPerWeek";
+type Inspection = { id: string; note: string; area: string | null; condition: string | null; photoIds: string[]; createdAt: string; inspector?: string };
+const NUMBER_SETTINGS: { key: SettingKey; label: string; min: number; max: number }[] = [
+  { key: "minPlayers", label: "Số người tối thiểu một ca", min: 1, max: 30 },
+  { key: "maxPlayers", label: "Số người tối đa một ca", min: 1, max: 30 },
+  { key: "maxPerDay", label: "Ca liên tiếp tối đa một ngày (mỗi người)", min: 1, max: 6 },
+  { key: "maxPerWeek", label: "Ca tối đa một tuần (mỗi người)", min: 1, max: 30 },
+  { key: "maxDaysAhead", label: "Được đăng ký trước tối đa (ngày)", min: 1, max: 14 },
+  { key: "minDaysAhead", label: "Phải đăng ký trước ít nhất (ngày, 0 là trong ngày)", min: 0, max: 14 },
+];
+const CONDITION_STYLE: Record<string, string> = { OK: "bg-green-50 text-green-700", ATTENTION: "bg-amber-50 text-amber-700", BROKEN: "bg-red-50 text-red-700" };
+
+function Report({ i }: { i: Inspection }) {
+  return (
+    <>
+      <p className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
+        {fmtIso(i.createdAt)}
+        {i.inspector && <span>· {i.inspector}</span>}
+        {i.area && <b className="text-slate-700">{i.area}</b>}
+        {i.condition && <span className={`rounded-full px-2 py-0.5 ${CONDITION_STYLE[i.condition] ?? ""}`}>{CONDITIONS[i.condition] ?? i.condition}</span>}
+      </p>
+      <p className="whitespace-pre-wrap">{i.note}</p>
+      <Photos ids={i.photoIds} />
+    </>
+  );
+}
+
+const flag = "rounded-full px-2 py-0.5 text-xs";
+
 type Desk = {
-  settings: { unionContact: string; securityPhone: string; maxDaysAhead: string; minDaysAhead: string };
+  settings: Record<SettingKey, string>;
   sessions: {
     id: string;
     date: string;
     court: string;
     time: string;
-    user: { name: string; phone: string; classCode: string | null };
-    members: string[];
+    people: Person[];
+    checkinPhotoId: string | null;
+    late: number;
     photoId: string | null;
-    recorded: string[];
+    short: boolean;
+    recorded: { type: string; userId: string | null }[];
   }[];
   violations: { id: string; type: string; note: string | null; createdAt: string; who: string; detail: string; lockedUntil: string | null }[];
   clubs: { key: string; name: string; points: number; previous: number; lockedUntil: string | null; report: boolean }[];
@@ -33,7 +66,7 @@ type Desk = {
     createdAt: string;
     reporter: { name: string; phone: string; classCode: string | null } | null;
   }[];
-  inspections: { id: string; note: string; photoIds: string[]; createdAt: string; inspector: string }[];
+  inspections: Inspection[];
 };
 
 const card = "rounded-2xl border border-slate-200 bg-white p-4 text-sm shadow-sm";
@@ -59,6 +92,7 @@ export default function HallDesk() {
   const [block, setBlock] = useState({ date: localDateKey(new Date()), startTime: "17:00", endTime: "20:00", reason: "" });
   const [violation, setViolation] = useState({ target: "person", code: "", type: "NO_SHOW", note: "" });
   const [settings, setSettings] = useState<Desk["settings"] | null>(null);
+  const [offender, setOffender] = useState<Record<string, string>>({});
 
   const load = useCallback(async () => {
     const r = await call("/api/courts/hall");
@@ -130,33 +164,62 @@ export default function HallDesk() {
         </ul>
       </section>
 
+      <DayList />
+
       <section className={card}>
         <h2 className="font-semibold text-slate-800">Ca đã dùng xong trong 7 ngày</h2>
         {data.sessions.length === 0 && <p className="text-slate-500">Chưa có ca nào.</p>}
         <div className="mt-1 divide-y divide-slate-100">
           {data.sessions.map((s) => (
-            <div key={s.id} className="flex flex-wrap items-center gap-2 py-2">
-              {s.photoId ? <Photos ids={[s.photoId]} /> : <span className="rounded-full bg-amber-50 px-2 py-0.5 text-xs text-amber-700">Chưa gửi ảnh</span>}
-              <span>
-                <b>{s.court}</b> · {fmtIso(s.date)} · {s.time}
-                <span className="block text-xs text-slate-500">
-                  {[s.user.name, s.user.classCode, s.user.phone].filter(Boolean).join(" · ")}
-                  {s.members.length > 0 && ` · cùng ${s.members.join(", ")}`}
-                </span>
-              </span>
-              <select
-                value=""
-                onChange={(e) => e.target.value && act({ action: "violation", bookingId: s.id, type: e.target.value })}
-                className={`${input} ml-auto`}
-                aria-label="Ghi vi phạm cho ca này"
-              >
-                <option value="">Ghi vi phạm...</option>
-                {typeOptions}
-              </select>
-              {s.recorded.map((t) => (
-                <span key={t} className="rounded-full bg-red-50 px-2 py-0.5 text-xs text-red-700">
-                  {VIOLATIONS[t as ViolationType]?.label ?? t}
-                </span>
+            <div key={s.id} className="space-y-1 py-2">
+              <p className="flex flex-wrap items-center gap-2">
+                <b>{s.court}</b> {fmtIso(s.date)} · {s.time}
+                {!s.checkinPhotoId && <span className={`${flag} bg-amber-50 text-amber-700`}>Chưa check-in</span>}
+                {s.late > 0 && <span className={`${flag} bg-red-50 text-red-700`}>Vào trễ {s.late} phút</span>}
+                {!s.photoId && <span className={`${flag} bg-amber-50 text-amber-700`}>Chưa check-out</span>}
+                {s.short && <span className={`${flag} bg-red-50 text-red-700`}>Thiếu người</span>}
+              </p>
+              <details>
+                <summary className="cursor-pointer text-xs text-slate-500">
+                  {s.people[0].name} và {s.people.length - 1} người
+                </summary>
+                <Roster people={s.people} />
+              </details>
+              {(s.checkinPhotoId || s.photoId) && (
+                <div className="flex gap-2">
+                  {s.checkinPhotoId && <SessionPhoto id={s.checkinPhotoId} label="Check-in" />}
+                  {s.photoId && <SessionPhoto id={s.photoId} label="Check-out" />}
+                </div>
+              )}
+              <div className="flex flex-wrap items-center gap-2">
+                <select
+                  value={offender[s.id] ?? s.people[0].userId}
+                  onChange={(e) => setOffender({ ...offender, [s.id]: e.target.value })}
+                  className={`${input} max-w-44`}
+                  aria-label="Người vi phạm"
+                >
+                  {s.people.map((p) => (
+                    <option key={p.userId} value={p.userId}>
+                      {p.name}
+                    </option>
+                  ))}
+                </select>
+                <select
+                  value=""
+                  onChange={(e) =>
+                    e.target.value && act({ action: "violation", bookingId: s.id, userId: offender[s.id] ?? s.people[0].userId, type: e.target.value })
+                  }
+                  className={`${input} max-w-44`}
+                  aria-label="Ghi vi phạm cho ca này"
+                >
+                  <option value="">Ghi vi phạm...</option>
+                  {typeOptions}
+                </select>
+              </div>
+              {s.recorded.map((v, i) => (
+                <p key={i} className="text-xs text-red-700">
+                  {s.people.find((p) => p.userId === v.userId)?.name}: {VIOLATIONS[v.type as ViolationType]?.label ?? v.type}
+                </p>
               ))}
             </div>
           ))}
@@ -246,11 +309,7 @@ export default function HallDesk() {
         <div className="divide-y divide-slate-100">
           {data.inspections.map((i) => (
             <div key={i.id} className="space-y-1 py-2">
-              <p className="text-xs text-slate-500">
-                {fmtIso(i.createdAt)} · {i.inspector}
-              </p>
-              <p className="whitespace-pre-wrap">{i.note}</p>
-              <Photos ids={i.photoIds} />
+              <Report i={i} />
             </div>
           ))}
         </div>
@@ -267,14 +326,12 @@ export default function HallDesk() {
             SĐT Bảo vệ
             <input value={settings.securityPhone} onChange={(e) => setSettings({ ...settings, securityPhone: e.target.value })} maxLength={60} className={`${input} mt-1 block w-full`} />
           </label>
-          <label className="text-xs font-medium text-slate-600">
-            Được đăng ký trước tối đa (ngày)
-            <input type="number" min={1} max={14} value={settings.maxDaysAhead} onChange={(e) => setSettings({ ...settings, maxDaysAhead: e.target.value })} className={`${input} mt-1 block w-full`} />
-          </label>
-          <label className="text-xs font-medium text-slate-600">
-            Phải đăng ký trước ít nhất (ngày, 0 là được đăng ký trong ngày)
-            <input type="number" min={0} max={14} value={settings.minDaysAhead} onChange={(e) => setSettings({ ...settings, minDaysAhead: e.target.value })} className={`${input} mt-1 block w-full`} />
-          </label>
+          {NUMBER_SETTINGS.map((f) => (
+            <label key={f.key} className="text-xs font-medium text-slate-600">
+              {f.label}
+              <input type="number" min={f.min} max={f.max} value={settings[f.key]} onChange={(e) => setSettings({ ...settings, [f.key]: e.target.value })} className={`${input} mt-1 block w-full`} />
+            </label>
+          ))}
         </div>
         <button
           onClick={() =>
@@ -282,8 +339,7 @@ export default function HallDesk() {
               action: "settings",
               unionContact: settings.unionContact,
               securityPhone: settings.securityPhone,
-              maxDaysAhead: Number(settings.maxDaysAhead),
-              minDaysAhead: Number(settings.minDaysAhead),
+              ...Object.fromEntries(NUMBER_SETTINGS.map((f) => [f.key, Number(settings[f.key])])),
             })
           }
           className={`${btnPrimary} mt-3`}
@@ -299,7 +355,9 @@ export default function HallDesk() {
 export function Inspect() {
   const [note, setNote] = useState("");
   const [photos, setPhotos] = useState<string[]>([]);
-  const [rows, setRows] = useState<Desk["inspections"]>([]);
+  const [rows, setRows] = useState<Inspection[]>([]);
+  const [area, setArea] = useState(INSPECT_AREAS[0]);
+  const [condition, setCondition] = useState("OK");
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
   const [formKey, setFormKey] = useState(0);
   const [busy, setBusy] = useState(false);
@@ -315,11 +373,12 @@ export function Inspect() {
 
   async function send() {
     setBusy(true);
-    const r = await post("/api/courts/inspections", { note, photoIds: photos });
+    const r = await post("/api/courts/inspections", { note, photoIds: photos, area, condition });
     setBusy(false);
     setMessage({ ok: r.ok, text: r.ok ? "Đã ghi lần kiểm tra." : (r.data.error ?? "Không gửi được.") });
     if (r.ok) {
       setNote("");
+      setCondition("OK");
       setPhotos([]);
       setFormKey((n) => n + 1);
       load();
@@ -333,18 +392,35 @@ export function Inspect() {
           Ghi lần kiểm tra
           <Hint>Ít nhất 1 lần mỗi tuần: mặt sân, thiết bị, đèn, nước, giày dép, người ngoài trường. Báo thêm lên nhóm Zalo.</Hint>
         </h2>
-        <textarea value={note} onChange={(e) => setNote(e.target.value)} rows={3} maxLength={2000} placeholder="Kết quả kiểm tra" className={`${input} mt-2 block w-full`} />
-        <PhotoPicker key={formKey} max={3} onChange={setPhotos} />
+        <select value={area} onChange={(e) => setArea(e.target.value)} className={`${input} mt-2 block w-full`} aria-label="Khu vực">
+          {INSPECT_AREAS.map((a) => (
+            <option key={a}>{a}</option>
+          ))}
+        </select>
+        <div className="mt-2 flex gap-2" role="radiogroup" aria-label="Tình trạng">
+          {Object.entries(CONDITIONS).map(([key, label]) => (
+            <button
+              key={key}
+              role="radio"
+              aria-checked={condition === key}
+              onClick={() => setCondition(key)}
+              className={`rounded-full px-3 py-1.5 text-xs font-semibold ${condition === key ? `${CONDITION_STYLE[key]} ring-2 ring-current` : "bg-white text-slate-500 ring-1 ring-slate-200"}`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+        <textarea value={note} onChange={(e) => setNote(e.target.value)} rows={3} maxLength={2000} placeholder="Tình trạng sân bãi, thiết bị" className={`${input} mt-2 block w-full`} />
+        <PhotoPicker key={formKey} camera max={3} onChange={setPhotos} />
         {message && <p className={`mt-2 ${message.ok ? "text-green-700" : "text-red-600"}`}>{message.text}</p>}
         <button onClick={send} disabled={busy || note.trim().length < 5} className={`${btnPrimary} mt-2`}>
           {busy ? "Đang gửi..." : "Gửi"}
         </button>
       </section>
+      <DayList />
       {rows.map((i) => (
         <section key={i.id} className={card}>
-          <p className="text-xs text-slate-500">{fmtIso(i.createdAt)}</p>
-          <p className="whitespace-pre-wrap">{i.note}</p>
-          <Photos ids={i.photoIds} />
+          <Report i={i} />
         </section>
       ))}
     </div>

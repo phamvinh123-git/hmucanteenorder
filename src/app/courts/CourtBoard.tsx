@@ -6,7 +6,7 @@ import { localDateKey } from "@/lib/client-session-rules";
 import { COURT_KINDS, openDaysLabel, WEEKDAYS, type CourtKind, needsCaptain } from "@/lib/court-kinds";
 import HallMap from "./HallMap";
 import WeekPlan from "./WeekPlan";
-import { holderOf, MAX_PLAYERS, MIN_PLAYERS } from "@/lib/hall-rules";
+import { holderOf, DEFAULT_LIMITS, type Limits } from "@/lib/hall-rules";
 import { btnGhost, btnPrimary, call, confirmCancel, dayOfKey, fmtKey, input, post, STATUS_LABEL, type Mode, type Status } from "./shared";
 
 type BoardSlot = {
@@ -97,6 +97,23 @@ function Confetti() {
   );
 }
 
+type Member = {
+  id: string;
+  name: string;
+  classCode: string | null;
+  studentCode: string | null;
+  /** The account's number; null when it has none and one is written here. */
+  phone: string | null;
+  typedPhone: string;
+  code: string;
+  weekCount: number;
+  maxPerWeek: number;
+};
+type Me = {
+  self: { name: string; classCode: string | null; studentCode: string | null; phone: string | null; weekCount: number };
+  limits: Limits;
+};
+
 export default function CourtBoard({ mode }: { mode: Mode }) {
   const days = useMemo(() => {
     const now = new Date();
@@ -113,21 +130,53 @@ export default function CourtBoard({ mode }: { mode: Mode }) {
   const [notice, setNotice] = useState<string | null>(null);
   const [celebrate, setCelebrate] = useState(0);
   const firstLoad = useRef(true);
-  const [members, setMembers] = useState<{ id: string; name: string; classCode: string | null; code: string }[]>([]);
+  const [members, setMembers] = useState<Member[]>([]);
+  const [me, setMe] = useState<Me | null>(null);
+  const [myPhone, setMyPhone] = useState("");
   const [memberCode, setMemberCode] = useState("");
   const [memberError, setMemberError] = useState<string | null>(null);
 
-  async function addMember() {
+  const lookup = (code: string, on: string) => call(`/api/courts/members?code=${encodeURIComponent(code)}&date=${on}`);
+
+  /** `auto`: tried while typing, so an unfinished code is not an error. */
+  async function addMember(auto = false) {
     const code = memberCode.trim();
     if (!code) return;
-    const r = await call(`/api/courts/members?code=${encodeURIComponent(code)}`);
-    if (!r.ok) return setMemberError(r.data.error ?? "Không tìm thấy.");
-    if (r.data.me) return setMemberError("Bạn đã được tính là người đại diện, chỉ thêm người chơi cùng.");
-    if (members.some((m) => m.id === r.data.id)) return setMemberError("Người này đã có trong danh sách.");
-    setMembers([...members, { id: r.data.id, name: r.data.name, classCode: r.data.classCode, code }]);
-    setMemberCode("");
+    const r = await lookup(code, day);
+    if (!r.ok) {
+      if (!auto) setMemberError(r.data.error ?? "Không tìm thấy.");
+      return;
+    }
+    const found = r.data;
+    if (found.me) return setMemberError("Bạn đã được tính là người đại diện, chỉ thêm người chơi cùng.");
+    if (members.some((m) => m.id === found.id)) return setMemberError("Người này đã có trong danh sách.");
+    if (found.lockedUntil) return setMemberError(`${found.name} đang bị khóa quyền mượn sân đến ${new Date(found.lockedUntil).toLocaleDateString("vi-VN")}.`);
+    if (found.weekCount >= found.maxPerWeek) return setMemberError(`${found.name} đã đủ ${found.maxPerWeek} ca trong tuần này.`);
+    setMembers((list) => (list.some((m) => m.id === found.id) ? list : [...list, { ...found, code, typedPhone: found.suggestedPhone ?? "" }]));
+    setMemberCode((now) => (now.trim() === code ? "" : now));
     setMemberError(null);
   }
+
+  // A finished mã sinh viên fills in its row by itself, without pressing anything.
+  useEffect(() => {
+    if (memberCode.trim().length < 6) return;
+    const timer = setTimeout(() => addMember(true), 700);
+    return () => clearTimeout(timer);
+    // Only a change of what is typed starts a new try.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [memberCode]);
+
+  // The week's counts belong to the day being looked at.
+  const loadMe = useCallback(async () => {
+    const r = await call(`/api/courts/me?date=${day}`);
+    if (!r.ok) return;
+    setMe(r.data);
+    setMyPhone((typed) => typed || (r.data.self.suggestedPhone ?? ""));
+  }, [day]);
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    loadMe();
+  }, [loadMe]);
 
   const load = useCallback(async () => {
     const r = await call(`/api/courts?date=${day}`);
@@ -160,6 +209,9 @@ export default function CourtBoard({ mode }: { mode: Mode }) {
   const kindCourts = (courts ?? []).filter((c) => activeKind !== null && inGroup(c, activeKind));
   const court = kindCourts.find((c) => c.id === courtId) ?? kindCourts.find((c) => c.open) ?? kindCourts[0] ?? null;
   const slot = court?.slots.find((s) => s.id === slotId) ?? null;
+  const limits = me?.limits ?? DEFAULT_LIMITS;
+  const players = members.length + 1;
+  const phoneMissing = (!!me && !me.self.phone && !myPhone.trim()) || members.some((m) => !m.phone && !m.typedPhone.trim());
 
   /** Is the chosen sport lent out on this day? (Everything is "open" until the courts have loaded.) */
   const dayOpen = (k: string) => kindCourts.length === 0 || kindCourts.some((c) => c.openDays.includes(dayOfKey(k)));
@@ -182,6 +234,9 @@ export default function CourtBoard({ mode }: { mode: Mode }) {
     setSlotId(null);
     setNotice(null);
     setError(null);
+    Promise.all(members.map((m) => lookup(m.code, k))).then((rs) =>
+      setMembers((list) => list.map((m) => ({ ...m, weekCount: rs.find((r) => r.ok && r.data.id === m.id)?.data.weekCount ?? m.weekCount }))),
+    );
   }
 
   async function book() {
@@ -192,7 +247,8 @@ export default function CourtBoard({ mode }: { mode: Mode }) {
       slotId: slot.id,
       date: day,
       note: note.trim() || undefined,
-      members: court?.needsMembers ? members.map((m) => m.code) : undefined,
+      phone: myPhone || undefined,
+      members: court?.needsMembers ? members.map((m) => ({ code: m.code, phone: m.typedPhone || undefined })) : undefined,
     });
     setBusy(false);
     if (!r.ok) {
@@ -211,6 +267,7 @@ export default function CourtBoard({ mode }: { mode: Mode }) {
     setSlotId(null);
     setNote("");
     load();
+    loadMe();
   }
 
   async function cancel(id: string, startTime: string, kind: string) {
@@ -449,30 +506,72 @@ export default function CourtBoard({ mode }: { mode: Mode }) {
             {court.needsMembers && (
               <div className="mt-2 rounded-2xl bg-slate-50 p-2 text-sm">
                 <p className="text-xs font-medium text-slate-600">
-                  Người chơi cùng (cả bạn là {members.length + 1}, cần {MIN_PLAYERS}–{MAX_PLAYERS} người)
+                  Danh sách đăng ký: {players} người (cần {limits.minPlayers}–{limits.maxPlayers})
                 </p>
-                <div className="mt-1 flex flex-wrap gap-1">
-                  {members.map((m) => (
-                    <span key={m.id} className="inline-flex items-center gap-1 rounded-full bg-white px-2 py-0.5 text-xs ring-1 ring-slate-200">
-                      {m.name}
-                      {m.classCode ? ` (${m.classCode})` : ""}
-                      <button onClick={() => setMembers(members.filter((x) => x.id !== m.id))} className="text-red-600" aria-label={`Bỏ ${m.name}`}>
-                        ✕
-                      </button>
-                    </span>
-                  ))}
-                </div>
-                {members.length + 1 < MAX_PLAYERS && (
+                <table className="mt-1 w-full text-left text-xs">
+                  <thead className="text-slate-400">
+                    <tr>
+                      <th className="py-1 pr-1.5 font-medium">Họ và tên</th>
+                      <th className="py-1 pr-1.5 font-medium">Lớp</th>
+                      <th className="py-1 pr-1.5 font-medium">Mã SV</th>
+                      <th className="py-1 font-medium">SĐT</th>
+                      <th />
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-200">
+                    {me && (
+                      <tr>
+                        <td className="py-1 pr-1.5">
+                          {me.self.name}
+                          <span className="block text-slate-400">
+                            <span className="font-semibold text-red-700">Đại diện</span> · {me.self.weekCount}/{limits.maxPerWeek} ca
+                          </span>
+                        </td>
+                        <td className="py-1 pr-1.5">{me.self.classCode ?? "—"}</td>
+                        <td className="py-1 pr-1.5 tabular-nums">{me.self.studentCode ?? "—"}</td>
+                        <td className="py-1 tabular-nums">
+                          {me.self.phone ?? (
+                            <input value={myPhone} onChange={(e) => setMyPhone(e.target.value)} inputMode="tel" maxLength={15} placeholder="Điền SĐT" aria-label="Số điện thoại của bạn" className={`${input} w-[6.5rem] !px-1.5 !text-xs`} />
+                          )}
+                        </td>
+                        <td />
+                      </tr>
+                    )}
+                    {members.map((m) => (
+                      <tr key={m.id}>
+                        <td className="py-1 pr-1.5">
+                          {m.name}
+                          <span className="block text-slate-400">
+                            {m.weekCount}/{m.maxPerWeek} ca
+                          </span>
+                        </td>
+                        <td className="py-1 pr-1.5">{m.classCode ?? "—"}</td>
+                        <td className="py-1 pr-1.5 tabular-nums">{m.studentCode ?? "—"}</td>
+                        <td className="py-1 tabular-nums">
+                          {m.phone ?? (
+                            <input value={m.typedPhone} onChange={(e) => setMembers(members.map((x) => (x.id === m.id ? { ...x, typedPhone: e.target.value } : x)))} inputMode="tel" maxLength={15} placeholder="Điền SĐT" aria-label={`Số điện thoại của ${m.name}`} className={`${input} w-[6.5rem] !px-1.5 !text-xs`} />
+                          )}
+                        </td>
+                        <td className="py-1 text-right">
+                          <button onClick={() => setMembers(members.filter((x) => x.id !== m.id))} className="pl-1 text-red-600" aria-label={`Bỏ ${m.name}`}>
+                            ✕
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+                {players < limits.maxPlayers && (
                   <div className="mt-1 flex gap-2">
                     <input
                       value={memberCode}
                       onChange={(e) => setMemberCode(e.target.value)}
                       onKeyDown={(e) => e.key === "Enter" && addMember()}
-                      placeholder="Mã sinh viên hoặc SĐT"
+                      placeholder="Gõ mã sinh viên"
                       maxLength={30}
                       className={`${input} min-w-0 flex-1`}
                     />
-                    <button onClick={addMember} disabled={!memberCode.trim()} className={btnGhost}>
+                    <button onClick={() => addMember()} disabled={!memberCode.trim()} className={btnGhost}>
                       Thêm
                     </button>
                   </div>
@@ -489,7 +588,7 @@ export default function CourtBoard({ mode }: { mode: Mode }) {
                 placeholder={court.needsApplication ? "Nội dung đơn: tên CLB, số người, mục đích (bắt buộc)" : "Ghi chú / mục đích (không bắt buộc)"}
                 className={`${input} min-w-48 flex-1`}
               />
-              <button onClick={book} disabled={busy || (court.needsApplication && !note.trim()) || (court.needsMembers && members.length + 1 < MIN_PLAYERS)} className={`${btnPrimary} rounded-full px-6 py-2`}>
+              <button onClick={book} disabled={busy || (court.needsApplication && !note.trim()) || (court.needsMembers && (players < limits.minPlayers || phoneMissing))} className={`${btnPrimary} rounded-full px-6 py-2`}>
                 {busy ? "Đang gửi..." : court.startsAs === "APPROVED" ? "Đặt sân ngay" : court.needsApplication ? "Nộp đơn" : "Gửi yêu cầu"}
               </button>
               <button onClick={() => setSlotId(null)} className={`${btnGhost} rounded-full`}>

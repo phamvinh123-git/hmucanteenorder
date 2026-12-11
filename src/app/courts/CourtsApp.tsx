@@ -2,27 +2,30 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { ALL_DAYS, COURT_KINDS, openDaysLabel, WEEKDAYS, type CourtKind } from "@/lib/court-kinds";
-import { isIndividualKind } from "@/lib/hall-rules";
+import { CHECKIN_EARLY_MINUTES } from "@/lib/hall-rules";
 import { localDateKey } from "@/lib/client-session-rules";
 import CourtBoard from "./CourtBoard";
 import HallDesk, { Inspect } from "./HallDesk";
 import HallRulesTab from "./HallRulesTab";
+import Roster, { type Person } from "./Roster";
 import { btnGhost, btnPrimary, call, confirmCancel, uploadPhoto, fmtIso, input, patch, post, STATUS_LABEL, STATUS_STYLE, type Mode, type Status } from "./shared";
 
 type Tab = "board" | "mine" | "approve" | "manage" | "desk" | "inspect" | "rules";
 
-type MyBooking = {
+type Booking = {
   id: string;
   date: string;
   status: Status;
   note: string | null;
   decisionNote: string | null;
   court: { name: string; kind: string; managerId: string | null; manager: { name: string } | null };
-  members: { name: string }[] | null;
+  checkinAt: string | null;
   checkoutPhotoId: string | null;
   slot: { startTime: string; endTime: string };
 };
-type PendingBooking = MyBooking & { user: { name: string; phone: string; major: string | null; className: string | null } };
+/** `mine`: I registered it; otherwise someone else listed me. */
+type MyBooking = Booking & { mine: boolean; owner: string; others: string[] };
+type PendingBooking = Booking & { user: { name: string; phone: string; major: string | null; className: string | null }; people: Person[] };
 
 type ManageCourt = {
   id: string;
@@ -63,6 +66,7 @@ export default function CourtsApp({
   return (
     <div className="space-y-4">
       <h1 className="sr-only">Đặt sân</h1>
+      {mode && <Warning />}
       {tabs.length > 1 && (
         <div className="flex gap-1 overflow-x-auto" role="tablist">
           {tabs.map((t) => (
@@ -88,6 +92,20 @@ export default function CourtsApp({
       {tab === "inspect" && <Inspect />}
       {tab === "rules" && <HallRulesTab />}
     </div>
+  );
+}
+
+/** A student with violations on record is told what the next one costs. */
+function Warning() {
+  const [counted, setCounted] = useState(0);
+  useEffect(() => {
+    call("/api/courts/me").then((r) => r.ok && !r.data.penalty.lockedUntil && setCounted(r.data.penalty.counted));
+  }, []);
+  if (counted === 0) return null;
+  return (
+    <p role="alert" className="rounded-2xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+      ⚠️ <b>Cảnh cáo:</b> vi phạm thêm lần nữa, bạn sẽ bị khóa quyền mượn sân {counted === 1 ? "2 tuần" : "1 tháng"}.
+    </p>
   );
 }
 
@@ -118,47 +136,65 @@ function Mine() {
     load();
   }
 
-  async function checkout(id: string, file: File | undefined) {
+  async function sendPhoto(id: string, when: "in" | "out", file: File | undefined) {
     if (!file) return;
-    setSending(id);
+    setSending(id + when);
     const photo = await uploadPhoto(file);
-    const r = photo.id ? await post(`/api/courts/bookings/${id}/checkout`, { photoId: photo.id }) : null;
+    const r = photo.id ? await post(`/api/courts/bookings/${id}/photo`, { when, photoId: photo.id }) : null;
     setSending(null);
     setError(r?.ok ? null : (photo.error ?? r?.data.error ?? "Không gửi được ảnh."));
     load();
   }
 
-  /** The session has begun: time to send the photo of the clean court. */
-  const started = (b: MyBooking) => new Date(`${localDateKey(new Date(b.date))}T${b.slot.startTime}:00`).getTime() <= now;
+  async function leave(id: string) {
+    if (!window.confirm("Rút tên bạn khỏi lượt đặt này?")) return;
+    const r = await post(`/api/courts/bookings/${id}/leave`, {});
+    setError(r.ok ? null : (r.data.error ?? "Không rút tên được."));
+    load();
+  }
+
+  const at = (b: MyBooking, time: string) => new Date(`${localDateKey(new Date(b.date))}T${time}:00`).getTime();
+  const started = (b: MyBooking) => at(b, b.slot.startTime) <= now;
+  const canCheckin = (b: MyBooking) => at(b, b.slot.startTime) - CHECKIN_EARLY_MINUTES * 60000 <= now && now <= at(b, b.slot.endTime);
+
+  /** A button that opens the phone's camera. */
+  const camera = (b: MyBooking, when: "in" | "out", label: string, done: boolean) => (
+    <label
+      className={`cursor-pointer rounded-full px-3 py-1.5 text-xs font-semibold ${done ? "bg-green-50 text-green-700 ring-1 ring-green-200" : "bg-blue-600 text-white"}`}
+    >
+      {sending === b.id + when ? "Đang gửi ảnh..." : done ? `✓ ${label} (chụp lại)` : `📷 ${label}`}
+      <input type="file" accept="image/*" capture="environment" className="sr-only" onChange={(e) => sendPhoto(b.id, when, e.target.files?.[0])} />
+    </label>
+  );
 
   if (rows === null) return <p className="text-sm text-slate-400">{error ?? "Đang tải..."}</p>;
   return (
     <div className="space-y-2">
       {error && <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-600">{error}</p>}
-      {rows.length === 0 && <p className="text-sm text-slate-500">Bạn chưa đặt sân nào.</p>}
-      {rows.map((b) => (
-        <div key={b.id} className="flex flex-wrap items-center gap-3 rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm">
-          <span className="font-medium text-slate-800">{b.court.name}</span>
-          <span>
-            {fmtIso(b.date)} · {b.slot.startTime} – {b.slot.endTime}
-          </span>
-          <span className={`rounded-full px-2 py-0.5 text-xs ${STATUS_STYLE[b.status]}`}>{STATUS_LABEL[b.status]}</span>
-          {b.decisionNote && <span className="text-xs text-slate-500">Lý do: {b.decisionNote}</span>}
-          {b.note && <span className="text-xs text-slate-400">{b.note}</span>}
-          {!!b.members?.length && <span className="text-xs text-slate-500">Cùng: {b.members.map((m) => m.name).join(", ")}</span>}
-          {b.status === "APPROVED" && isIndividualKind(b.court.kind) && started(b) && (
-            <label className="cursor-pointer text-xs font-medium text-blue-700 underline">
-              {sending === b.id ? "Đang gửi ảnh..." : b.checkoutPhotoId ? "Đã gửi ảnh check-out ✓ (đổi ảnh)" : "📷 Gửi ảnh check-out"}
-              <input type="file" accept="image/*" className="sr-only" onChange={(e) => checkout(b.id, e.target.files?.[0])} />
-            </label>
-          )}
-          {(b.status === "PENDING" || b.status === "APPROVED" || b.status === "UNION_APPROVED") && !started(b) && (
-            <button onClick={() => cancel(b)} className="ml-auto text-xs font-medium text-red-600 underline">
-              Hủy lượt đặt
-            </button>
-          )}
-        </div>
-      ))}
+      {rows.length === 0 && <p className="text-sm text-slate-500">Bạn chưa có lượt đặt sân nào.</p>}
+      {rows.map((b) => {
+        const live = b.status === "PENDING" || b.status === "APPROVED" || b.status === "UNION_APPROVED";
+        return (
+          <div key={b.id} className="flex flex-wrap items-center gap-3 rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm">
+            <span className="font-medium text-slate-800">{b.court.name}</span>
+            <span>
+              {fmtIso(b.date)} · {b.slot.startTime} – {b.slot.endTime}
+            </span>
+            <span className={`rounded-full px-2 py-0.5 text-xs ${STATUS_STYLE[b.status]}`}>{STATUS_LABEL[b.status]}</span>
+            {b.decisionNote && <span className="text-xs text-slate-500">Lý do: {b.decisionNote}</span>}
+            {b.note && <span className="text-xs text-slate-400">{b.note}</span>}
+            {!b.mine && <span className="text-xs text-slate-500">Đại diện: {b.owner}</span>}
+            {b.others.length > 0 && <span className="text-xs text-slate-500">Cùng chơi: {b.others.join(", ")}</span>}
+            {b.status === "APPROVED" && canCheckin(b) && camera(b, "in", "Check-in", !!b.checkinAt)}
+            {b.status === "APPROVED" && started(b) && camera(b, "out", "Check-out", !!b.checkoutPhotoId)}
+            {live && !started(b) && (
+              <button onClick={() => (b.mine ? cancel(b) : leave(b.id))} className="ml-auto text-xs font-medium text-red-600 underline">
+                {b.mine ? "Hủy lượt đặt" : "Tôi không tham gia"}
+              </button>
+            )}
+          </div>
+        );
+      })}
     </div>
   );
 }
@@ -205,11 +241,7 @@ function Approvals() {
             <b>{b.court.name}</b> · {fmtIso(b.date)} · {b.slot.startTime} – {b.slot.endTime}
             {b.note ? <span className="text-slate-500"> · {b.note}</span> : null}
           </p>
-          {!!b.members?.length && (
-            <p className="text-xs text-slate-500">
-              {b.members.length + 1} người, cùng: {b.members.map((m) => m.name).join(", ")}
-            </p>
-          )}
+          {b.people.length > 1 && <Roster people={b.people} />}
           <p className="mt-1">
             <span className={`rounded-full px-2 py-0.5 text-xs ${STATUS_STYLE[b.status]}`}>{STATUS_LABEL[b.status]}</span>
           </p>

@@ -18,8 +18,8 @@ import {
 import { localDateKey } from "@/lib/client-session-rules";
 import { needsCaptain, openDaysLabel } from "@/lib/court-kinds";
 import { logActivity } from "@/lib/log";
-import { findPerson, hallSettings, overlaps, penaltyOf, weekBookings, windowProblem, type Member } from "@/lib/hall";
-import { isIndividualKind, limitProblem, MAX_PLAYERS, MIN_PLAYERS } from "@/lib/hall-rules";
+import { accountPhone, findPerson, hallSettings, membersOf, overlaps, penaltyOf, rosters, weekBookings, windowProblem, type Member } from "@/lib/hall";
+import { INDIVIDUAL_KINDS, isIndividualKind, limitProblem, limitsOf, normPhone } from "@/lib/hall-rules";
 
 const bookingSelect = {
   id: true,
@@ -29,12 +29,15 @@ const bookingSelect = {
   decisionNote: true,
   createdAt: true,
   members: true,
+  phone: true,
+  userId: true,
+  checkinAt: true,
   checkoutPhotoId: true,
   court: { select: { name: true, kind: true, managerId: true, manager: { select: { name: true } } } },
   slot: { select: { startTime: true, endTime: true } },
 } as const;
 
-// scope=mine: my bookings (recent and coming). scope=pending: bookings waiting for my decision (union, court
+// scope=mine: the bookings I made or play in (recent and coming). scope=pending: bookings waiting for my decision (union, court
 // manager, admin).
 export async function GET(req: NextRequest) {
   const session = await getSession();
@@ -49,23 +52,35 @@ export async function GET(req: NextRequest) {
       orderBy: [{ date: "asc" }, { createdAt: "asc" }],
       select: { ...bookingSelect, user: { select: { name: true, phone: true, major: true, className: true } } },
     });
-    return NextResponse.json(rows.filter((r) => canDecideStep(session, r.court, r.status)));
+    const waiting = rows.filter((r) => canDecideStep(session, r.court, r.status));
+    const rosterOf = await rosters(waiting);
+    return NextResponse.json(waiting.map((r) => ({ ...r, people: rosterOf(r) })));
   }
 
-  const rows = await prisma.courtBooking.findMany({
-    where: { userId: session.userId, date: { gte: addDays(today, -14) } },
+  const recent = await prisma.courtBooking.findMany({
+    where: { date: { gte: addDays(today, -14) }, OR: [{ userId: session.userId }, { court: { kind: { in: INDIVIDUAL_KINDS } } }] },
     orderBy: [{ date: "desc" }, { createdAt: "desc" }],
     select: bookingSelect,
   });
-  return NextResponse.json(rows);
+  const rows = recent.filter((b) => b.userId === session.userId || membersOf(b.members).some((m) => m.userId === session.userId));
+  const rosterOf = await rosters(rows);
+  return NextResponse.json(
+    rows.map(({ members, phone, userId, ...b }) => {
+      // Phone numbers stay with the coordinators: here only the names.
+      const people = rosterOf({ members, phone, userId });
+      return { ...b, mine: userId === session.userId, owner: people[0].name, others: people.slice(1).map((x) => x.name) };
+    }),
+  );
 }
 
 const createSchema = z.object({
   slotId: z.string().min(1),
   date: z.string(),
   note: z.string().trim().max(200).optional(),
-  /** The others playing: phone numbers, mã sinh viên or mã cán bộ. */
-  members: z.array(z.string().trim().min(1).max(30)).max(10).optional(),
+  /** The registering person's number, when the account has none. */
+  phone: z.string().max(30).optional(),
+  /** The others playing, by phone number, mã sinh viên or mã cán bộ; a number for those whose account has none. */
+  members: z.array(z.object({ code: z.string().trim().min(1).max(30), phone: z.string().max(30).optional() })).max(30).optional(),
 });
 
 export async function POST(req: NextRequest) {
@@ -80,7 +95,7 @@ export async function POST(req: NextRequest) {
   const { first, last } = bookableRange();
   if (day < first || day > last) return NextResponse.json({ error: "Chỉ đặt được từ hôm nay đến 14 ngày tới." }, { status: 400 });
 
-  const user = await prisma.user.findUnique({ where: { id: session.userId }, select: { active: true, captainSports: true } });
+  const user = await prisma.user.findUnique({ where: { id: session.userId }, select: { active: true, captainSports: true, phone: true, staffCode: true } });
   if (!user?.active) return NextResponse.json({ error: "Tài khoản đã bị khóa." }, { status: 403 });
 
   const slot = await prisma.courtSlot.findUnique({ where: { id: parsed.data.slotId }, include: { court: true } });
@@ -100,6 +115,7 @@ export async function POST(req: NextRequest) {
 
   // The hall rules (badminton and table tennis): school priority, window, lock, group of 2-6, sessions per person.
   let members: Member[] | null = null;
+  let contact: string | null = null;
   if (isIndividualKind(slot.court.kind)) {
     const priority = (await prisma.hallBlock.findMany({ where: { date: day } })).find((x) => overlaps(slot, x));
     if (priority) return NextResponse.json({ error: `Giờ này nhà trường sử dụng nhà thi đấu: ${priority.reason}.` }, { status: 409 });
@@ -112,20 +128,30 @@ export async function POST(req: NextRequest) {
     const early = windowProblem(day, await hallSettings());
     if (early) return NextResponse.json({ error: early }, { status: 400 });
 
+    const limits = limitsOf(await hallSettings());
+    if (!accountPhone(user)) {
+      contact = normPhone(parsed.data.phone ?? "");
+      if (!contact) return NextResponse.json({ error: "Hãy điền số điện thoại của bạn (10 chữ số)." }, { status: 400 });
+    }
     members = [];
-    for (const code of parsed.data.members ?? []) {
+    for (const { code, phone } of parsed.data.members ?? []) {
       const person = await findPerson(code);
       if (!person) return NextResponse.json({ error: `Không tìm thấy tài khoản "${code}". Hãy nhập đúng mã sinh viên hoặc số điện thoại.` }, { status: 400 });
       if (person.id === session.userId || members.some((m) => m.userId === person.id)) continue;
-      members.push({ userId: person.id, name: person.name, code: person.staffCode ?? person.phone });
+      // A locked account may not play in someone else's booking either.
+      const locked = (await penaltyOf(person.id)).lockedUntil;
+      if (locked) return NextResponse.json({ error: `${person.name} đang bị khóa quyền mượn sân đến ${locked.toLocaleDateString("vi-VN")}.` }, { status: 403 });
+      const typed = accountPhone(person) ? null : normPhone(phone ?? "");
+      if (!accountPhone(person) && !typed) return NextResponse.json({ error: `Hãy điền số điện thoại của ${person.name}.` }, { status: 400 });
+      members.push({ userId: person.id, name: person.name, code: person.staffCode ?? person.phone, ...(typed ? { phone: typed } : {}) });
     }
     const players = members.length + 1;
-    if (players < MIN_PLAYERS || players > MAX_PLAYERS) {
-      return NextResponse.json({ error: `Mỗi ca đăng ký từ ${MIN_PLAYERS} đến ${MAX_PLAYERS} người (tính cả bạn).` }, { status: 400 });
+    if (players < limits.minPlayers || players > limits.maxPlayers) {
+      return NextResponse.json({ error: `Mỗi ca đăng ký từ ${limits.minPlayers} đến ${limits.maxPlayers} người (tính cả bạn).` }, { status: 400 });
     }
     const bookingsOf = await weekBookings(day);
     for (const p of [{ userId: session.userId, name: "" }, ...members]) {
-      const problem = limitProblem(bookingsOf(p.userId), day, slot.startTime);
+      const problem = limitProblem(bookingsOf(p.userId), day, slot.startTime, limits);
       if (problem) return NextResponse.json({ error: p.name ? `${p.name}: ${problem.replace(/Bạn/g, "người này")}` : problem }, { status: 400 });
     }
   }
@@ -145,6 +171,7 @@ export async function POST(req: NextRequest) {
         note: parsed.data.note || null,
         status,
         ...(members ? { members } : {}),
+        phone: contact,
         ...(status === "APPROVED" ? { decidedAt: new Date() } : {}),
       },
       select: { id: true, status: true },
