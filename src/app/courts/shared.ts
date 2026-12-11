@@ -1,4 +1,5 @@
 import { localDateKey } from "@/lib/client-session-rules";
+import { FREE_CANCEL_HOURS, isIndividualKind, LATE_CANCEL_HOURS } from "@/lib/hall-rules";
 
 // Small helpers and look-and-feel constants shared by the pieces of the "Đặt sân" screen.
 
@@ -51,6 +52,41 @@ export async function call(path: string, init?: RequestInit) {
     return { ok: false, data: { error: "Không kết nối được máy chủ, thử lại." } } as { ok: boolean; data: any }; // eslint-disable-line @typescript-eslint/no-explicit-any
   }
 }
+/** Asks before cancelling, saying what a late cancel of a badminton / table tennis session costs. */
+export function confirmCancel(dayKey: string, startTime: string, kind: string) {
+  const hours = (new Date(`${dayKey}T${startTime}:00`).getTime() - Date.now()) / 3600000;
+  if (!isIndividualKind(kind) || hours >= FREE_CANCEL_HOURS) return window.confirm("Hủy lượt đặt này?");
+  return window.confirm(
+    hours < LATE_CANCEL_HOURS
+      ? `Còn chưa đến ${LATE_CANCEL_HOURS} giờ: nếu lượt đã được duyệt, hủy sẽ bị ghi một vi phạm "Hủy ca muộn". Vẫn hủy?`
+      : `Quy định yêu cầu hủy trước ít nhất ${FREE_CANCEL_HOURS} giờ. Hãy báo thêm trong nhóm điều phối. Vẫn hủy?`,
+  );
+}
+
+/** Shrinks a photo in the browser (longest side 1280px) and sends it; returns its id. */
+export async function uploadPhoto(file: File): Promise<{ id?: string; error?: string }> {
+  try {
+    const picture = await createImageBitmap(file, { imageOrientation: "from-image" });
+    const scale = Math.min(1, 1280 / Math.max(picture.width, picture.height));
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.round(picture.width * scale);
+    canvas.height = Math.round(picture.height * scale);
+    canvas.getContext("2d")!.drawImage(picture, 0, 0, canvas.width, canvas.height);
+    let blob: Blob | null = null;
+    for (let quality = 0.75; quality >= 0.35; quality -= 0.2) {
+      blob = await new Promise<Blob | null>((done) => canvas.toBlob(done, "image/jpeg", quality));
+      if (blob && blob.size < 800_000) break;
+    }
+    if (!blob) return { error: "Không đọc được ảnh." };
+    const form = new FormData();
+    form.append("photo", blob, "photo.jpg");
+    const r = await call("/api/photos", { method: "POST", body: form });
+    return r.ok ? { id: r.data.id } : { error: r.data.error ?? "Không gửi được ảnh." };
+  } catch {
+    return { error: "Không đọc được ảnh, hãy chọn ảnh JPG hoặc PNG." };
+  }
+}
+
 export const post = (path: string, body: unknown) =>
   call(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
 export const patch = (path: string, body: unknown) =>

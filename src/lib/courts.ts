@@ -2,6 +2,7 @@ import { addDays, startOfDay } from "date-fns";
 import { localDateKey } from "@/lib/client-session-rules";
 import { hasRole, isTopRole, type Roles } from "@/lib/auth";
 import { kindLabel, needsCaptain } from "@/lib/court-kinds";
+import { isIndividualKind } from "@/lib/hall-rules";
 
 /** How far ahead a court can be booked, in days from today. */
 export const COURT_BOOK_DAYS_AHEAD = 14;
@@ -25,8 +26,8 @@ export function courtBookingMode(roles: Roles): "approval" | "instant" | null {
 }
 
 /**
- * May this person book this court? null when they may, otherwise why not. Badminton, table tennis and basketball are
- * rented only on the application of that sport's club captain; the other courts are open to students.
+ * May this person book this court? null when they may, otherwise why not. Basketball is rented only on the application
+ * of the club captain; the other courts are open to students.
  */
 export function bookingBlock(
   who: Actor & { captainSports: string[] },
@@ -34,7 +35,7 @@ export function bookingBlock(
 ): string | null {
   if (isTopRole(who.roles) || hasRole(who.roles, "UNION")) return null;
   if (!needsCaptain(court.kind)) {
-    return hasRole(who.roles, "STUDENT", "COURT_MANAGER") ? null : "Tài khoản này không đặt được sân này.";
+    return hasRole(who.roles, "STUDENT", "COURT_MANAGER", "CLUB_CAPTAIN") ? null : "Tài khoản này không đặt được sân này.";
   }
   if (hasRole(who.roles, "COURT_MANAGER") && court.managerId === who.userId) return null;
   if (hasRole(who.roles, "CLUB_CAPTAIN") && who.captainSports.includes(court.kind)) return null;
@@ -48,7 +49,8 @@ export function bookingBlock(
  */
 export function initialBookingStatus(who: Actor, court: CourtRef & { kind: string }): "PENDING" | "UNION_APPROVED" | "APPROVED" {
   if (isTopRole(who.roles)) return "APPROVED";
-  if (hasRole(who.roles, "COURT_MANAGER") && (!needsCaptain(court.kind) || court.managerId === who.userId)) return "APPROVED";
+  // A manager of another court books badminton and table tennis like everyone else (the union approves).
+  if (hasRole(who.roles, "COURT_MANAGER") && (court.managerId === who.userId || (!needsCaptain(court.kind) && !isIndividualKind(court.kind)))) return "APPROVED";
   if (hasRole(who.roles, "UNION")) return court.managerId ? "UNION_APPROVED" : "APPROVED";
   return "PENDING";
 }
@@ -90,12 +92,25 @@ export function canAddCourts(roles: Roles) {
   return hasRole(roles, "UNION") || isTopRole(roles);
 }
 
+/**
+ * Who runs the indoor hall for the student union (school priority, violations, reports, settings), and is not bound by
+ * the registration rules.
+ */
+export function canCoordinateHall(roles: Roles) {
+  return isTopRole(roles) || hasRole(roles, "UNION");
+}
+
+/** Đội Xung kích records the weekly checks of the hall. */
+export function canInspectHall(roles: Roles) {
+  return canCoordinateHall(roles) || hasRole(roles, "INSPECTOR");
+}
+
 export function canAssignCourtManagers(roles: Roles) {
   return isTopRole(roles);
 }
 
 export function canUseCourts(roles: Roles) {
-  return courtBookingMode(roles) !== null || canApproveCourts(roles);
+  return courtBookingMode(roles) !== null || canApproveCourts(roles) || hasRole(roles, "INSPECTOR");
 }
 
 /** "2026-11-23" (a day as the website shows it everywhere) to that local day's midnight, or null if invalid. */

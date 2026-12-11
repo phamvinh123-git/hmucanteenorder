@@ -18,6 +18,7 @@ enum Role {
   SERVICE_HEAD
   COURT_MANAGER
   CLUB_CAPTAIN
+  INSPECTOR
 }
 
 enum MealPattern {
@@ -122,6 +123,8 @@ model CourtSlot {
   startTime String
   endTime   String
   active    Boolean        @default(true)
+  /// Weekdays this session exists, JavaScript style (the weekend has afternoon sessions too).
+  days      Int[]          @default([0, 1, 2, 3, 4, 5, 6])
   bookings  CourtBooking[]
 
   @@unique([courtId, startTime])
@@ -148,9 +151,73 @@ model CourtBooking {
   decisionNote String?
   cancelledAt  DateTime?
   createdAt    DateTime           @default(now())
+  /// The others playing in the session: [{ userId, name, code }] (the owner is userId).
+  members      Json?
+  /// Photo of the clean court sent after the session.
+  checkoutPhotoId String?
 
   @@index([date])
   @@index([userId])
+}
+
+/// School priority (PE lessons, official events): the indoor hall cannot be booked in this time (Quy định I.1).
+model HallBlock {
+  id          String   @id @default(cuid())
+  date        DateTime
+  startTime   String
+  endTime     String
+  reason      String
+  createdById String
+  createdAt   DateTime @default(now())
+}
+
+/// A violation of a student (userId) or of a club with a fixed slot (clubKey). See src/lib/hall-rules.ts.
+model Violation {
+  id          String   @id @default(cuid())
+  userId      String?
+  clubKey     String?
+  type        String
+  note        String?
+  bookingId   String?
+  createdById String?
+  createdAt   DateTime @default(now())
+
+  @@index([userId])
+  @@index([clubKey])
+}
+
+/// The confidential report form (Quy định III.4).
+model HallReport {
+  id          String   @id @default(cuid())
+  reporterId  String
+  category    String
+  content     String
+  photoIds    String[] @default([])
+  status      String   @default("OPEN")
+  handledNote String?
+  createdAt   DateTime @default(now())
+}
+
+/// A weekly check by Đội Xung kích.
+model Inspection {
+  id          String   @id @default(cuid())
+  inspectorId String
+  note        String
+  photoIds    String[] @default([])
+  createdAt   DateTime @default(now())
+}
+
+model Photo {
+  id        String   @id @default(cuid())
+  ownerId   String
+  mime      String
+  data      Bytes
+  createdAt DateTime @default(now())
+}
+
+model Setting {
+  key   String @id
+  value String
 }
 
 /// The "Giá vốn" (Cost Ly) notebook: ingredients, semi-finished products ("batches") and recipes, kept as small

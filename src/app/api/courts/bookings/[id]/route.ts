@@ -5,6 +5,7 @@ import { getSession } from "@/lib/auth";
 import { canDecideStep, canManageCourt, LIVE_STATUSES, slotStartsAt, statusAfterApproval } from "@/lib/courts";
 import { localDateKey } from "@/lib/client-session-rules";
 import { logActivity } from "@/lib/log";
+import { isIndividualKind, LATE_CANCEL_HOURS } from "@/lib/hall-rules";
 
 const decisionSchema = z.object({
   decision: z.enum(["approve", "reject"]),
@@ -75,10 +76,25 @@ export async function DELETE(_req: NextRequest, { params }: { params: Promise<{ 
   }
 
   await prisma.courtBooking.update({ where: { id }, data: { status: "CANCELLED", cancelledAt: new Date() } });
+  // Quy định IV.3: giving up an approved session less than 6 hours before is a violation (not in the first 15 minutes
+  // after registering, so a mistake can be undone).
+  const hoursLeft = (slotStartsAt(booking.date, booking.slot.startTime).getTime() - Date.now()) / 3600000;
+  const late =
+    owner &&
+    !manager &&
+    booking.status === "APPROVED" &&
+    isIndividualKind(booking.court.kind) &&
+    hoursLeft < LATE_CANCEL_HOURS &&
+    Date.now() - booking.createdAt.getTime() > 15 * 60000;
+  if (late) {
+    await prisma.violation.create({
+      data: { userId: booking.userId, bookingId: booking.id, type: "LATE_CANCEL", note: `Hủy khi còn ${Math.max(0, Math.round(hoursLeft * 10) / 10)} giờ` },
+    });
+  }
   await logActivity(
     session.userId,
     "COURT_CANCEL",
     `Hủy ${booking.court.name} ${booking.slot.startTime}-${booking.slot.endTime} ngày ${localDateKey(booking.date)}${owner ? "" : " (hủy hộ)"}`,
   );
-  return NextResponse.json({ ok: true });
+  return NextResponse.json({ ok: true, late });
 }

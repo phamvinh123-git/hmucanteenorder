@@ -10,7 +10,7 @@ import { addDaysLocal, openWeekMondays } from "@/lib/officer-rules";
 const schema = z.object({
   active: z.boolean().optional(),
   // Every role the account should hold (it can hold several). A student account stays a student.
-  roles: z.array(z.enum(["ADMIN", "MANAGER", "SALES", "STUDENT", "OFFICER", "CANTEEN_SUPPORT", "UNION", "SERVICE_HEAD", "COURT_MANAGER", "CLUB_CAPTAIN"])).min(1, "Chọn ít nhất một vai trò.").optional(),
+  roles: z.array(z.enum(["ADMIN", "MANAGER", "SALES", "STUDENT", "OFFICER", "CANTEEN_SUPPORT", "UNION", "SERVICE_HEAD", "COURT_MANAGER", "CLUB_CAPTAIN", "INSPECTOR"])).min(1, "Chọn ít nhất một vai trò.").optional(),
   // The clubs (sports) a club captain leads; sent together with the roles.
   captainSports: z.array(z.enum(["BADMINTON", "TABLE_TENNIS", "BASKETBALL"])).optional(),
   // Marks a manager/sales/admin as also being an officer (cán bộ), with the same login.

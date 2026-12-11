@@ -42,7 +42,7 @@ const SERVICE_COLUMNS: { key: string; label: string }[] = [
   { key: "dorm", label: "Ký túc xá (sắp có)" },
 ];
 
-const emptyForm = { name: "", phone: "", staffCode: "", alsoOfficer: false, password: "123", captainSports: [] as string[], role: "SALES" as "CLUB_CAPTAIN" | "ADMIN" | "MANAGER" | "SALES" | "OFFICER" | "CANTEEN_SUPPORT" | "UNION" | "SERVICE_HEAD" | "COURT_MANAGER" };
+const emptyForm = { name: "", phone: "", staffCode: "", alsoOfficer: false, password: "123", captainSports: [] as string[], role: "SALES" as "CLUB_CAPTAIN" | "INSPECTOR" | "ADMIN" | "MANAGER" | "SALES" | "OFFICER" | "CANTEEN_SUPPORT" | "UNION" | "SERVICE_HEAD" | "COURT_MANAGER" };
 
 export default function AdminUsers({ matrix }: { matrix: MatrixRow[] }) {
   const [users, setUsers] = useState<UserRow[]>([]);
@@ -409,6 +409,7 @@ export default function AdminUsers({ matrix }: { matrix: MatrixRow[] }) {
               <option value="CANTEEN_SUPPORT">Hỗ trợ căng tin</option>
               <option value="UNION">Liên chi đoàn</option>
               <option value="CLUB_CAPTAIN">Đội trưởng CLB</option>
+<option value="INSPECTOR">Đội Xung kích</option>
               <option value="SERVICE_HEAD">Tổ trưởng tổ dịch vụ</option>
               <option value="COURT_MANAGER">Quản lý đặt sân</option>
             </select>
@@ -470,6 +471,7 @@ export default function AdminUsers({ matrix }: { matrix: MatrixRow[] }) {
 <option value="CANTEEN_SUPPORT">Hỗ trợ căng tin</option>
 <option value="UNION">Liên chi đoàn</option>
 <option value="CLUB_CAPTAIN">Đội trưởng CLB</option>
+<option value="INSPECTOR">Đội Xung kích</option>
 <option value="SERVICE_HEAD">Tổ trưởng tổ dịch vụ</option>
 <option value="COURT_MANAGER">Quản lý đặt sân</option>
           </select>

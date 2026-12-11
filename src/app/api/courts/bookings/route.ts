@@ -7,6 +7,7 @@ import {
   bookableRange,
   bookingBlock,
   canApproveCourts,
+  canCoordinateHall,
   canDecideStep,
   courtBookingMode,
   initialBookingStatus,
@@ -17,6 +18,8 @@ import {
 import { localDateKey } from "@/lib/client-session-rules";
 import { needsCaptain, openDaysLabel } from "@/lib/court-kinds";
 import { logActivity } from "@/lib/log";
+import { findPerson, hallSettings, overlaps, penaltyOf, weekBookings, windowProblem, type Member } from "@/lib/hall";
+import { isIndividualKind, limitProblem, MAX_PLAYERS, MIN_PLAYERS } from "@/lib/hall-rules";
 
 const bookingSelect = {
   id: true,
@@ -25,7 +28,9 @@ const bookingSelect = {
   note: true,
   decisionNote: true,
   createdAt: true,
-  court: { select: { name: true, managerId: true, manager: { select: { name: true } } } },
+  members: true,
+  checkoutPhotoId: true,
+  court: { select: { name: true, kind: true, managerId: true, manager: { select: { name: true } } } },
   slot: { select: { startTime: true, endTime: true } },
 } as const;
 
@@ -59,6 +64,8 @@ const createSchema = z.object({
   slotId: z.string().min(1),
   date: z.string(),
   note: z.string().trim().max(200).optional(),
+  /** The others playing: phone numbers, mã sinh viên or mã cán bộ. */
+  members: z.array(z.string().trim().min(1).max(30)).max(10).optional(),
 });
 
 export async function POST(req: NextRequest) {
@@ -91,6 +98,38 @@ export async function POST(req: NextRequest) {
   });
   if (taken) return NextResponse.json({ error: "Ca này đã có người đặt." }, { status: 409 });
 
+  // The hall rules (badminton and table tennis): school priority, window, lock, group of 2-6, sessions per person.
+  let members: Member[] | null = null;
+  if (isIndividualKind(slot.court.kind)) {
+    const priority = (await prisma.hallBlock.findMany({ where: { date: day } })).find((x) => overlaps(slot, x));
+    if (priority) return NextResponse.json({ error: `Giờ này nhà trường sử dụng nhà thi đấu: ${priority.reason}.` }, { status: 409 });
+  }
+  if (isIndividualKind(slot.court.kind) && !canCoordinateHall(session.roles)) {
+    const penalty = await penaltyOf(session.userId);
+    if (penalty.lockedUntil) {
+      return NextResponse.json({ error: `Bạn đang bị khóa quyền đăng ký sân đến ${penalty.lockedUntil.toLocaleDateString("vi-VN")}.` }, { status: 403 });
+    }
+    const early = windowProblem(day, await hallSettings());
+    if (early) return NextResponse.json({ error: early }, { status: 400 });
+
+    members = [];
+    for (const code of parsed.data.members ?? []) {
+      const person = await findPerson(code);
+      if (!person) return NextResponse.json({ error: `Không tìm thấy tài khoản "${code}". Hãy nhập đúng mã sinh viên hoặc số điện thoại.` }, { status: 400 });
+      if (person.id === session.userId || members.some((m) => m.userId === person.id)) continue;
+      members.push({ userId: person.id, name: person.name, code: person.staffCode ?? person.phone });
+    }
+    const players = members.length + 1;
+    if (players < MIN_PLAYERS || players > MAX_PLAYERS) {
+      return NextResponse.json({ error: `Mỗi ca đăng ký từ ${MIN_PLAYERS} đến ${MAX_PLAYERS} người (tính cả bạn).` }, { status: 400 });
+    }
+    const bookingsOf = await weekBookings(day);
+    for (const p of [{ userId: session.userId, name: "" }, ...members]) {
+      const problem = limitProblem(bookingsOf(p.userId), day, slot.startTime);
+      if (problem) return NextResponse.json({ error: p.name ? `${p.name}: ${problem.replace(/Bạn/g, "người này")}` : problem }, { status: 400 });
+    }
+  }
+
   const status = initialBookingStatus(session, slot.court);
   // A captain applies in writing: the union decides on what the application says.
   if (status === "PENDING" && needsCaptain(slot.court.kind) && !parsed.data.note) {
@@ -105,6 +144,7 @@ export async function POST(req: NextRequest) {
         userId: session.userId,
         note: parsed.data.note || null,
         status,
+        ...(members ? { members } : {}),
         ...(status === "APPROVED" ? { decidedAt: new Date() } : {}),
       },
       select: { id: true, status: true },

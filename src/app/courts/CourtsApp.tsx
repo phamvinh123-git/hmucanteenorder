@@ -2,10 +2,14 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { ALL_DAYS, COURT_KINDS, openDaysLabel, WEEKDAYS, type CourtKind } from "@/lib/court-kinds";
+import { isIndividualKind } from "@/lib/hall-rules";
+import { localDateKey } from "@/lib/client-session-rules";
 import CourtBoard from "./CourtBoard";
-import { btnGhost, btnPrimary, call, fmtIso, input, patch, post, STATUS_LABEL, STATUS_STYLE, type Mode, type Status } from "./shared";
+import HallDesk, { Inspect } from "./HallDesk";
+import HallRulesTab from "./HallRulesTab";
+import { btnGhost, btnPrimary, call, confirmCancel, uploadPhoto, fmtIso, input, patch, post, STATUS_LABEL, STATUS_STYLE, type Mode, type Status } from "./shared";
 
-type Tab = "board" | "mine" | "approve" | "manage";
+type Tab = "board" | "mine" | "approve" | "manage" | "desk" | "inspect" | "rules";
 
 type MyBooking = {
   id: string;
@@ -13,7 +17,9 @@ type MyBooking = {
   status: Status;
   note: string | null;
   decisionNote: string | null;
-  court: { name: string; managerId: string | null; manager: { name: string } | null };
+  court: { name: string; kind: string; managerId: string | null; manager: { name: string } | null };
+  members: { name: string }[] | null;
+  checkoutPhotoId: string | null;
   slot: { startTime: string; endTime: string };
 };
 type PendingBooking = MyBooking & { user: { name: string; phone: string; major: string | null; className: string | null } };
@@ -26,7 +32,7 @@ type ManageCourt = {
   kind: CourtKind;
   openDays: number[];
   manager: { id: string; name: string } | null;
-  slots: { id: string; startTime: string; endTime: string; active: boolean }[];
+  slots: { id: string; startTime: string; endTime: string; active: boolean; days: number[] }[];
 };
 
 export default function CourtsApp({
@@ -34,16 +40,23 @@ export default function CourtsApp({
   canApprove,
   canManage,
   canAddCourt,
+  canCoordinate,
+  canInspect,
 }: {
   mode: Mode;
   canApprove: boolean;
   canManage: boolean;
   canAddCourt: boolean;
+  canCoordinate: boolean;
+  canInspect: boolean;
 }) {
   const tabs: { key: Tab; label: string }[] = [
     ...(mode ? [{ key: "board" as Tab, label: "Đặt sân" }, { key: "mine" as Tab, label: "Lịch của tôi" }] : []),
     ...(canApprove ? [{ key: "approve" as Tab, label: "Duyệt đặt sân" }] : []),
     ...(canManage ? [{ key: "manage" as Tab, label: "Quản lý sân" }] : []),
+    ...(canCoordinate ? [{ key: "desk" as Tab, label: "Điều phối" }] : []),
+    ...(canInspect ? [{ key: "inspect" as Tab, label: "Kiểm tra" }] : []),
+    { key: "rules" as Tab, label: "Quy định & phản ánh" },
   ];
   const [tab, setTab] = useState<Tab>(tabs[0]?.key ?? "board");
 
@@ -76,6 +89,9 @@ export default function CourtsApp({
       {tab === "mine" && <Mine />}
       {tab === "approve" && <Approvals />}
       {tab === "manage" && <Manage canAddCourt={canAddCourt} />}
+      {tab === "desk" && <HallDesk />}
+      {tab === "inspect" && <Inspect />}
+      {tab === "rules" && <HallRulesTab />}
     </div>
   );
 }
@@ -84,9 +100,12 @@ export default function CourtsApp({
 function Mine() {
   const [rows, setRows] = useState<MyBooking[] | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [sending, setSending] = useState<string | null>(null);
+  const [now, setNow] = useState(0);
 
   const load = useCallback(async () => {
     const r = await call("/api/courts/bookings?scope=mine");
+    setNow(Date.now());
     if (r.ok) setRows(r.data);
     else setError(r.data.error ?? "Không tải được.");
   }, []);
@@ -95,11 +114,27 @@ function Mine() {
     load();
   }, [load]);
 
-  async function cancel(id: string) {
-    const r = await call(`/api/courts/bookings/${id}`, { method: "DELETE" });
-    setError(r.ok ? null : (r.data.error ?? "Không hủy được."));
+  async function cancel(b: MyBooking) {
+    if (!confirmCancel(localDateKey(new Date(b.date)), b.slot.startTime, b.court.kind)) return;
+    const r = await call(`/api/courts/bookings/${b.id}`, { method: "DELETE" });
+    setError(
+      r.ok ? (r.data.late ? 'Đã hủy. Vì hủy khi còn dưới 6 giờ, một vi phạm "Hủy ca muộn" đã được ghi.' : null) : (r.data.error ?? "Không hủy được."),
+    );
     load();
   }
+
+  async function checkout(id: string, file: File | undefined) {
+    if (!file) return;
+    setSending(id);
+    const photo = await uploadPhoto(file);
+    const r = photo.id ? await post(`/api/courts/bookings/${id}/checkout`, { photoId: photo.id }) : null;
+    setSending(null);
+    setError(r?.ok ? null : (photo.error ?? r?.data.error ?? "Không gửi được ảnh."));
+    load();
+  }
+
+  /** The session has begun: time to send the photo of the clean court. */
+  const started = (b: MyBooking) => new Date(`${localDateKey(new Date(b.date))}T${b.slot.startTime}:00`).getTime() <= now;
 
   if (rows === null) return <p className="text-sm text-slate-400">{error ?? "Đang tải..."}</p>;
   return (
@@ -115,8 +150,15 @@ function Mine() {
           <span className={`rounded-full px-2 py-0.5 text-xs ${STATUS_STYLE[b.status]}`}>{STATUS_LABEL[b.status]}</span>
           {b.decisionNote && <span className="text-xs text-slate-500">Lý do: {b.decisionNote}</span>}
           {b.note && <span className="text-xs text-slate-400">{b.note}</span>}
-          {(b.status === "PENDING" || b.status === "APPROVED") && (
-            <button onClick={() => cancel(b.id)} className="ml-auto text-xs font-medium text-red-600 underline">
+          {!!b.members?.length && <span className="text-xs text-slate-500">Cùng: {b.members.map((m) => m.name).join(", ")}</span>}
+          {b.status === "APPROVED" && isIndividualKind(b.court.kind) && started(b) && (
+            <label className="cursor-pointer text-xs font-medium text-blue-700 underline">
+              {sending === b.id ? "Đang gửi ảnh..." : b.checkoutPhotoId ? "Đã gửi ảnh check-out ✓ (đổi ảnh)" : "📷 Gửi ảnh check-out"}
+              <input type="file" accept="image/*" className="sr-only" onChange={(e) => checkout(b.id, e.target.files?.[0])} />
+            </label>
+          )}
+          {(b.status === "PENDING" || b.status === "APPROVED" || b.status === "UNION_APPROVED") && !started(b) && (
+            <button onClick={() => cancel(b)} className="ml-auto text-xs font-medium text-red-600 underline">
               Hủy lượt đặt
             </button>
           )}
@@ -168,6 +210,11 @@ function Approvals() {
             <b>{b.court.name}</b> · {fmtIso(b.date)} · {b.slot.startTime} – {b.slot.endTime}
             {b.note ? <span className="text-slate-500"> · {b.note}</span> : null}
           </p>
+          {!!b.members?.length && (
+            <p className="text-xs text-slate-500">
+              {b.members.length + 1} người, cùng: {b.members.map((m) => m.name).join(", ")}
+            </p>
+          )}
           <p className="mt-1">
             <span className={`rounded-full px-2 py-0.5 text-xs ${STATUS_STYLE[b.status]}`}>{STATUS_LABEL[b.status]}</span>
           </p>
@@ -356,6 +403,7 @@ function Manage({ canAddCourt }: { canAddCourt: boolean }) {
                   }`}
                 >
                   {s.startTime} – {s.endTime}
+                  {s.days.length < 7 && <span className="text-xs text-slate-400">({openDaysLabel(s.days)})</span>}
                   <button
                     onClick={() => act(patch(`/api/courts/manage/${c.id}/slots`, { slotId: s.id, active: !s.active }))}
                     className="text-xs text-slate-500 underline"

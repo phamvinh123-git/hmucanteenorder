@@ -4,13 +4,16 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { localDateKey } from "@/lib/client-session-rules";
 import { COURT_KINDS, openDaysLabel, WEEKDAYS, type CourtKind, needsCaptain } from "@/lib/court-kinds";
 import HallMap from "./HallMap";
-import { btnGhost, btnPrimary, call, dayOfKey, fmtKey, input, post, STATUS_LABEL, type Mode, type Status } from "./shared";
+import { MAX_PLAYERS, MIN_PLAYERS } from "@/lib/hall-rules";
+import { btnGhost, btnPrimary, call, confirmCancel, dayOfKey, fmtKey, input, post, STATUS_LABEL, type Mode, type Status } from "./shared";
 
 type BoardSlot = {
   id: string;
   startTime: string;
   endTime: string;
   past: boolean;
+  /** The school uses the hall at this time: why. */
+  priority: string | null;
   booking: { id: string; status: Status; mine: boolean; who: string | null; note: string | null } | null;
 };
 type BoardCourt = {
@@ -25,6 +28,8 @@ type BoardCourt = {
   blockReason: string | null;
   /** The booking is an application by a club captain: its content is required. */
   needsApplication: boolean;
+  /** The others playing must be listed (badminton, table tennis). */
+  needsMembers: boolean;
   /** Lent out on the day being looked at. */
   open: boolean;
   /** What happens to a booking made now: approved at once, or it waits (for the union, then the court manager). */
@@ -105,6 +110,22 @@ export default function CourtBoard({ mode }: { mode: Mode }) {
   const [notice, setNotice] = useState<string | null>(null);
   const [celebrate, setCelebrate] = useState(0);
   const firstLoad = useRef(true);
+  const [allocations, setAllocations] = useState<string[]>([]);
+  const [members, setMembers] = useState<{ id: string; name: string; classCode: string | null; code: string }[]>([]);
+  const [memberCode, setMemberCode] = useState("");
+  const [memberError, setMemberError] = useState<string | null>(null);
+
+  async function addMember() {
+    const code = memberCode.trim();
+    if (!code) return;
+    const r = await call(`/api/courts/members?code=${encodeURIComponent(code)}`);
+    if (!r.ok) return setMemberError(r.data.error ?? "Không tìm thấy.");
+    if (r.data.me) return setMemberError("Bạn đã được tính là người đại diện, chỉ thêm người chơi cùng.");
+    if (members.some((m) => m.id === r.data.id)) return setMemberError("Người này đã có trong danh sách.");
+    setMembers([...members, { id: r.data.id, name: r.data.name, classCode: r.data.classCode, code }]);
+    setMemberCode("");
+    setMemberError(null);
+  }
 
   const load = useCallback(async () => {
     const r = await call(`/api/courts?date=${day}`);
@@ -114,6 +135,7 @@ export default function CourtBoard({ mode }: { mode: Mode }) {
     }
     const list: BoardCourt[] = r.data.courts;
     setCourts(list);
+    setAllocations(r.data.allocations ?? []);
     setError(null);
     // The first time: if the sport shown is not lent out today, start on the next day it is.
     if (firstLoad.current) {
@@ -167,11 +189,16 @@ export default function CourtBoard({ mode }: { mode: Mode }) {
     if (!slot) return;
     setBusy(true);
     setError(null);
-    const r = await post("/api/courts/bookings", { slotId: slot.id, date: day, note: note.trim() || undefined });
+    const r = await post("/api/courts/bookings", {
+      slotId: slot.id,
+      date: day,
+      note: note.trim() || undefined,
+      members: court?.needsMembers ? members.map((m) => m.code) : undefined,
+    });
     setBusy(false);
     if (!r.ok) {
+      await load();
       setError(r.data.error ?? "Không đặt được.");
-      load();
       return;
     }
     setNotice(
@@ -187,10 +214,11 @@ export default function CourtBoard({ mode }: { mode: Mode }) {
     load();
   }
 
-  async function cancel(id: string) {
+  async function cancel(id: string, startTime: string, kind: string) {
+    if (!confirmCancel(day, startTime, kind)) return;
     const r = await call(`/api/courts/bookings/${id}`, { method: "DELETE" });
     if (!r.ok) setError(r.data.error ?? "Không hủy được.");
-    else setNotice("Đã hủy lượt đặt.");
+    else setNotice(r.data.late ? "Đã hủy. Vì hủy khi còn dưới 6 giờ, một vi phạm \"Hủy ca muộn\" đã được ghi." : "Đã hủy lượt đặt.");
     load();
   }
 
@@ -279,6 +307,12 @@ export default function CourtBoard({ mode }: { mode: Mode }) {
         </section>
       )}
 
+      {activeKind === "HALL" && allocations.length > 0 && (
+        <div className="rounded-2xl bg-blue-50 px-4 py-3 text-xs text-blue-800">
+          <b>Lịch cố định ngày {fmtKey(day)}:</b> {allocations.join(" · ")}
+        </div>
+      )}
+
       {kindCourts.length > 0 && (
         <section>
           <Step n={3} title="Chọn sân trên sơ đồ" hint={`${fmtKey(day)}`} />
@@ -291,7 +325,7 @@ export default function CourtBoard({ mode }: { mode: Mode }) {
                 name: c.name,
                 kind: c.kind,
                 open: c.open,
-                free: c.slots.filter((s) => !s.booking && !s.past).length,
+                free: c.slots.filter((s) => !s.booking && !s.past && !s.priority).length,
               }))}
               selectedId={court?.id ?? null}
               onPick={(id) => {
@@ -356,10 +390,18 @@ export default function CourtBoard({ mode }: { mode: Mode }) {
                         {b.mine ? `Của bạn · ${STATUS_LABEL[b.status]}` : b.who ? `${b.who} · ${STATUS_LABEL[b.status]}` : "Đã có người đặt"}
                       </span>
                       {b.mine && !s.past && (
-                        <button onClick={() => cancel(b.id)} className="mt-1 w-fit text-xs font-semibold text-red-600 underline">
+                        <button onClick={() => cancel(b.id, s.startTime, court.kind)} className="mt-1 w-fit text-xs font-semibold text-red-600 underline">
                           Hủy lượt đặt
                         </button>
                       )}
+                    </div>
+                  );
+                }
+                if (s.priority && !s.past) {
+                  return (
+                    <div key={s.id} style={style} className="animate-pop-in rounded-2xl bg-amber-50 px-4 py-3 text-amber-700 ring-1 ring-amber-200">
+                      <span className="text-base font-bold">{label}</span>
+                      <span className="block text-xs">Nhà trường sử dụng: {s.priority}</span>
                     </div>
                   );
                 }
@@ -400,7 +442,7 @@ export default function CourtBoard({ mode }: { mode: Mode }) {
       {/* Booking bar: appears once a slot is picked */}
       {court && slot && (
         <div className="fixed inset-x-0 bottom-0 z-30 px-3 pb-3 animate-rise-in">
-          <div className="mx-auto max-w-2xl rounded-3xl border border-red-200 bg-white/95 p-4 shadow-2xl backdrop-blur">
+          <div className="mx-auto max-h-[75vh] max-w-2xl overflow-y-auto rounded-3xl border border-red-200 bg-white/95 p-4 shadow-2xl backdrop-blur">
             <p className="text-sm text-slate-700">
               <b>{court.name}</b> · {fmtKey(day)} · {hour(slot.startTime)}–{hour(slot.endTime)}
             </p>
@@ -410,6 +452,41 @@ export default function CourtBoard({ mode }: { mode: Mode }) {
               </p>
             )}
             {court.startsAs === "UNION_APPROVED" && <p className="text-xs text-amber-700">Lượt đặt sẽ gửi quản lý sân duyệt.</p>}
+            {court.needsMembers && (
+              <div className="mt-2 rounded-2xl bg-slate-50 p-2 text-sm">
+                <p className="text-xs font-medium text-slate-600">
+                  Người chơi cùng (cả bạn là {members.length + 1}, cần {MIN_PLAYERS}–{MAX_PLAYERS} người)
+                </p>
+                <div className="mt-1 flex flex-wrap gap-1">
+                  {members.map((m) => (
+                    <span key={m.id} className="inline-flex items-center gap-1 rounded-full bg-white px-2 py-0.5 text-xs ring-1 ring-slate-200">
+                      {m.name}
+                      {m.classCode ? ` (${m.classCode})` : ""}
+                      <button onClick={() => setMembers(members.filter((x) => x.id !== m.id))} className="text-red-600" aria-label={`Bỏ ${m.name}`}>
+                        ✕
+                      </button>
+                    </span>
+                  ))}
+                </div>
+                {members.length + 1 < MAX_PLAYERS && (
+                  <div className="mt-1 flex gap-2">
+                    <input
+                      value={memberCode}
+                      onChange={(e) => setMemberCode(e.target.value)}
+                      onKeyDown={(e) => e.key === "Enter" && addMember()}
+                      placeholder="Mã sinh viên hoặc SĐT"
+                      maxLength={30}
+                      className={`${input} min-w-0 flex-1`}
+                    />
+                    <button onClick={addMember} disabled={!memberCode.trim()} className={btnGhost}>
+                      Thêm
+                    </button>
+                  </div>
+                )}
+                {memberError && <p className="mt-1 text-xs text-red-600">{memberError}</p>}
+              </div>
+            )}
+            {error && <p className="mt-2 text-xs text-red-600">{error}</p>}
             <div className="mt-2 flex flex-wrap items-center gap-2">
               <input
                 value={note}
@@ -418,7 +495,7 @@ export default function CourtBoard({ mode }: { mode: Mode }) {
                 placeholder={court.needsApplication ? "Nội dung đơn: tên CLB, số người, mục đích (bắt buộc)" : "Ghi chú / mục đích (không bắt buộc)"}
                 className={`${input} min-w-48 flex-1`}
               />
-              <button onClick={book} disabled={busy || (court.needsApplication && !note.trim())} className={`${btnPrimary} rounded-full px-6 py-2`}>
+              <button onClick={book} disabled={busy || (court.needsApplication && !note.trim()) || (court.needsMembers && members.length + 1 < MIN_PLAYERS)} className={`${btnPrimary} rounded-full px-6 py-2`}>
                 {busy ? "Đang gửi..." : court.startsAs === "APPROVED" ? "Đặt sân ngay" : court.needsApplication ? "Nộp đơn" : "Gửi yêu cầu"}
               </button>
               <button onClick={() => setSlotId(null)} className={`${btnGhost} rounded-full`}>

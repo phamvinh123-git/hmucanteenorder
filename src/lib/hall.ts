@@ -1,0 +1,76 @@
+import { addDays, differenceInCalendarDays, startOfDay } from "date-fns";
+import { prisma } from "@/lib/db";
+import { LIVE_STATUSES } from "@/lib/courts";
+import { COURT_BOOK_DAYS_AHEAD } from "@/lib/courts";
+import { DEFAULT_SETTINGS, INDIVIDUAL_KINDS, userPenalty, type Settings } from "@/lib/hall-rules";
+
+// Server side of the hall rules: the settings, who a code belongs to, the bookings that count towards a person's limits.
+
+export async function hallSettings(): Promise<Settings> {
+  const rows = await prisma.setting.findMany({ where: { key: { startsWith: "hall." } } });
+  const out: Settings = { ...DEFAULT_SETTINGS };
+  for (const r of rows) {
+    const key = r.key.slice(5) as keyof Settings;
+    if (key in out) out[key] = r.value;
+  }
+  return out;
+}
+
+const clamp = (v: string, min: number, max: number, fallback: number) => {
+  const n = Number.parseInt(v, 10);
+  return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : fallback;
+};
+
+/** Why a badminton / table tennis session on this day cannot be registered now (the registration window), or null. */
+export function windowProblem(day: Date, settings: Settings, now = new Date()): string | null {
+  const ahead = differenceInCalendarDays(day, startOfDay(now));
+  const max = clamp(settings.maxDaysAhead, 1, COURT_BOOK_DAYS_AHEAD, 7);
+  const min = clamp(settings.minDaysAhead, 0, max, 0);
+  if (ahead > max) return `Chỉ đăng ký trước tối đa ${max} ngày so với ngày sử dụng.`;
+  if (ahead < min) return `Phải đăng ký trước ít nhất ${min} ngày so với ngày sử dụng.`;
+  return null;
+}
+
+export async function penaltyOf(userId: string) {
+  return userPenalty(await prisma.violation.findMany({ where: { userId }, select: { type: true, createdAt: true } }));
+}
+
+/** The account a typed phone number, mã sinh viên or mã cán bộ belongs to. */
+export async function findPerson(code: string) {
+  const compact = code.replace(/[\s.\-()\u200B-\u200D\uFEFF\u00A0]/g, "");
+  if (compact.length < 6) return null;
+  const phone = compact.replace(/^\+?84/, "0");
+  const select = { id: true, name: true, classCode: true, active: true, phone: true, staffCode: true } as const;
+  const user =
+    (await prisma.user.findUnique({ where: { phone }, select })) ?? (await prisma.user.findUnique({ where: { staffCode: compact.toUpperCase() }, select }));
+  return user?.active ? user : null;
+}
+
+export type Member = { userId: string; name: string; code: string };
+export function membersOf(value: unknown): Member[] {
+  if (!Array.isArray(value)) return [];
+  return value.filter((m): m is Member => !!m && typeof m === "object" && typeof (m as Member).userId === "string" && typeof (m as Member).name === "string");
+}
+
+/** Live badminton / table tennis bookings of the week around a day, with everyone playing in them. */
+export async function weekBookings(day: Date) {
+  const monday = addDays(startOfDay(day), -((day.getDay() + 6) % 7));
+  const rows = await prisma.courtBooking.findMany({
+    where: { date: { gte: monday, lt: addDays(monday, 7) }, status: { in: LIVE_STATUSES }, court: { kind: { in: INDIVIDUAL_KINDS } } },
+    select: { date: true, userId: true, members: true, slot: { select: { startTime: true } } },
+  });
+  return (userId: string) =>
+    rows
+      .filter((b) => b.userId === userId || membersOf(b.members).some((m) => m.userId === userId))
+      .map((b) => ({ date: b.date, startTime: b.slot.startTime }));
+}
+
+export const overlaps = (a: { startTime: string; endTime: string }, b: { startTime: string; endTime: string }) =>
+  a.startTime < b.endTime && a.endTime > b.startTime;
+
+/** Of these photo ids, those this person uploaded (what they may attach to a report). */
+export async function ownPhotos(userId: string, ids: string[]) {
+  if (ids.length === 0) return [];
+  const rows = await prisma.photo.findMany({ where: { id: { in: ids }, ownerId: userId }, select: { id: true } });
+  return rows.map((r) => r.id);
+}

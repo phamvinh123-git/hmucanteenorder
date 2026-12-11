@@ -1,11 +1,12 @@
 import { prisma } from "@/lib/db";
 import { logActivity } from "@/lib/log";
 import type { CourtKind } from "@/lib/court-kinds";
+import { KIND_DAYS } from "@/lib/hall-rules";
 
 // Courts made before they had a kind (or by a seed that was not run again) are all "OTHER", which draws a plain green
 // field and lets them be booked every day. This works the kind out from the court's name once, and gives badminton and
-// table tennis their lending days (Tuesday, Thursday, Saturday: "lịch 3-5-7"). A court that already has a kind, or that an
-// admin changed afterwards, is never touched again.
+// table tennis their lending days (see the hall rules). A court that already has a kind, or that an admin changed
+// afterwards, is never touched again.
 
 const fold = (s: string) =>
   s
@@ -40,12 +41,12 @@ export async function syncCourtKinds() {
     for (const c of courts) {
       const kind = kindFromName(c.name);
       if (!kind) continue;
-      const lent357 = (kind === "BADMINTON" || kind === "TABLE_TENNIS") && c.openDays.length >= 7;
-      await prisma.court.update({ where: { id: c.id }, data: { kind, ...(lent357 ? { openDays: [2, 4, 6] } : {}) } });
+      const days = c.openDays.length >= 7 ? KIND_DAYS[kind] : undefined;
+      await prisma.court.update({ where: { id: c.id }, data: { kind, ...(days ? { openDays: days } : {}) } });
       changed++;
     }
     if (changed > 0) {
-      await logActivity(null, "COURTS_AUTO_KIND", `Tự nhận loại sân theo tên cho ${changed} sân (cầu lông, bóng bàn cho thuê Thứ 3, 5, 7)`);
+      await logActivity(null, "COURTS_AUTO_KIND", `Tự nhận loại sân theo tên cho ${changed} sân (cầu lông, bóng bàn theo lịch của quy định nhà thi đấu)`);
       nextTry = Infinity;
     }
   } catch (err) {

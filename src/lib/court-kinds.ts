@@ -11,8 +11,9 @@ export const COURT_KINDS: { key: CourtKind; label: string; icon: string }[] = [
   { key: "OTHER", label: "Sân khác", icon: "🏟️" },
 ];
 
-/** Courts of these sports are rented only on the application of that sport's club captain (approved by the union). */
-export const CAPTAIN_KINDS: CourtKind[] = ["BADMINTON", "TABLE_TENNIS", "BASKETBALL"];
+/** Courts of these sports are rented only on the application of that sport's club captain (approved by the union).
+ * Badminton and table tennis are booked by any student with a group (Quy định II.2). */
+export const CAPTAIN_KINDS: CourtKind[] = ["BASKETBALL"];
 export const needsCaptain = (kind: string) => (CAPTAIN_KINDS as string[]).includes(kind);
 export const kindLabel = (kind: string) => COURT_KINDS.find((k) => k.key === kind)?.label ?? "Sân khác";
 
