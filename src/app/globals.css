@@ -551,6 +551,13 @@ input {
     transform: translateZ(24px);
   }
 }
+/* An area a club holds that day: nothing to pick. */
+.hall3d-zone.is-held,
+.hall3d-zone.is-held:hover {
+  cursor: default;
+  transform: none;
+  box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.85);
+}
 /* Greyed on the leaves only: a filter on the court itself would flatten what stands on it. */
 .hall3d-zone.is-closed .court3d-surface,
 .hall3d-zone.is-closed .hall3d-net,

@@ -324,6 +324,7 @@ export default function CourtBoard({ mode }: { mode: Mode }) {
                 free: c.slots.filter((s) => !s.booking && !s.past && !s.priority).length,
               }))}
               selectedId={court?.id ?? null}
+              heldNote={dayOfKey(day) === 5 ? "có chơi tự do" : undefined}
               onPick={(id) => {
                 setCourtId(id);
                 setSlotId(null);
