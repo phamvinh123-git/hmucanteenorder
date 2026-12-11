@@ -102,7 +102,7 @@ export default function StatsView() {
 
   return (
     <div className="space-y-6">
-      <PageHeader title="Thống kê" subtitle="Số suất ăn và doanh thu theo thời gian." />
+      <PageHeader title="Thống kê" />
 
       <div className="flex w-fit overflow-hidden rounded-lg border border-slate-300 text-sm">
         {(

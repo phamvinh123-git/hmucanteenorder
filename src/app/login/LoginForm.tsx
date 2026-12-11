@@ -1,5 +1,6 @@
 "use client";
 
+import Hint from "@/components/Hint";
 import { useState } from "react";
 
 export default function LoginForm() {
@@ -70,7 +71,12 @@ export default function LoginForm() {
         />
       </div>
       <div>
-        <label className="block text-sm font-medium text-slate-700 mb-1">Mật khẩu</label>
+        <div className="mb-1 flex items-center gap-1.5">
+          <label className="block text-sm font-medium text-slate-700">Mật khẩu</label>
+          <Hint>
+            Sinh viên mới dùng mật khẩu mặc định <b>123</b> do bộ phận bán hàng cấp.
+          </Hint>
+        </div>
         <input
           type={showPassword ? "text" : "password"}
           autoComplete="current-password"
@@ -101,9 +107,6 @@ export default function LoginForm() {
       >
         {loading ? "Đang đăng nhập..." : "Đăng nhập"}
       </button>
-      <p className="text-xs text-slate-400 text-center">
-        Sinh viên mới dùng mật khẩu mặc định <span className="font-mono text-red-500">123</span> do bộ phận bán hàng cấp.
-      </p>
     </form>
   );
 }

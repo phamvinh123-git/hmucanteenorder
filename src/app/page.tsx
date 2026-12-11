@@ -19,9 +19,7 @@ export default async function Home() {
     <AppShell roles={user.roles} name={user.name}>
       <div className="mb-6">
         <h1 className="text-xl font-bold text-slate-800">Xin chào, {user.name}</h1>
-        <p className="text-sm text-slate-500">
-          {services.length + soon.length > 0 ? "Chọn dịch vụ bạn muốn dùng." : "Tài khoản của bạn chưa được cấp dịch vụ nào. Hãy liên hệ quản trị viên."}
-        </p>
+        {services.length + soon.length === 0 && <p className="text-sm text-slate-500">Tài khoản của bạn chưa được cấp dịch vụ nào. Hãy liên hệ quản trị viên.</p>}
       </div>
       <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
         {services.map((s) => (
@@ -34,7 +32,6 @@ export default async function Home() {
               {s.icon}
             </span>
             <h2 className="mt-3 text-base font-semibold text-slate-800 group-hover:text-red-700">{s.title}</h2>
-            <p className="mt-1 hidden text-xs text-slate-500 sm:block">{s.description}</p>
           </Link>
         ))}
         {soon.map((s) => (

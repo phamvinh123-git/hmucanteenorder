@@ -62,12 +62,7 @@ export default function CourtsApp({
 
   return (
     <div className="space-y-4">
-      <div>
-        <h1 className="sr-only">Đặt sân</h1>
-        {mode === "approval" && (
-          <p className="text-sm text-slate-500">Lượt đặt của sinh viên được gửi Liên chi đoàn duyệt. Sân có quản lý riêng (như sân bóng đá) thì Liên chi đoàn chuyển tiếp cho quản lý sân duyệt lần cuối.</p>
-        )}
-      </div>
+      <h1 className="sr-only">Đặt sân</h1>
       {tabs.length > 1 && (
         <div className="flex gap-1 overflow-x-auto" role="tablist">
           {tabs.map((t) => (

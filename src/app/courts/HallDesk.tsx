@@ -1,5 +1,6 @@
 "use client";
 
+import Hint from "@/components/Hint";
 import { useCallback, useEffect, useState } from "react";
 import { localDateKey } from "@/lib/client-session-rules";
 import { CLUB_POINTS, CLUBS, VIOLATIONS, type ViolationType } from "@/lib/hall-rules";
@@ -94,8 +95,10 @@ export default function HallDesk() {
       {notice && <p className="rounded-lg bg-green-50 px-3 py-2 text-sm text-green-700">{notice}</p>}
 
       <section className={card}>
-        <h2 className="font-semibold text-slate-800">Ưu tiên nhà trường (Giáo dục thể chất, sự kiện)</h2>
-        <p className="text-xs text-slate-500">Khóa giờ ở nhà thi đấu. Lượt đã đặt trong giờ đó bị hủy, hãy báo thêm trong nhóm điều phối.</p>
+        <h2 className="flex items-center gap-2 font-semibold text-slate-800">
+          Ưu tiên nhà trường
+          <Hint>Khóa giờ ở nhà thi đấu cho Giáo dục thể chất, sự kiện. Lượt đã đặt trong giờ đó bị hủy, hãy báo thêm trong nhóm điều phối.</Hint>
+        </h2>
         <div className="mt-2 flex flex-wrap items-center gap-2">
           <input type="date" value={block.date} onChange={(e) => setBlock({ ...block, date: e.target.value })} className={input} aria-label="Ngày" />
           <input type="time" value={block.startTime} onChange={(e) => setBlock({ ...block, startTime: e.target.value })} className={input} aria-label="Từ" />
@@ -326,8 +329,10 @@ export function Inspect() {
   return (
     <div className="space-y-4">
       <section className={card}>
-        <h2 className="font-semibold text-slate-800">Ghi lần kiểm tra nhà thi đấu</h2>
-        <p className="text-xs text-slate-500">Ít nhất 1 lần mỗi tuần: mặt sân, thiết bị, đèn, nước, giày dép, người ngoài trường. Báo thêm lên nhóm Zalo.</p>
+        <h2 className="flex items-center gap-2 font-semibold text-slate-800">
+          Ghi lần kiểm tra
+          <Hint>Ít nhất 1 lần mỗi tuần: mặt sân, thiết bị, đèn, nước, giày dép, người ngoài trường. Báo thêm lên nhóm Zalo.</Hint>
+        </h2>
         <textarea value={note} onChange={(e) => setNote(e.target.value)} rows={3} maxLength={2000} placeholder="Kết quả kiểm tra" className={`${input} mt-2 block w-full`} />
         <PhotoPicker key={formKey} max={3} onChange={setPhotos} />
         {message && <p className={`mt-2 ${message.ok ? "text-green-700" : "text-red-600"}`}>{message.text}</p>}

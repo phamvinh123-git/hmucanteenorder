@@ -216,7 +216,6 @@ export default function HallMap({
           Về mặc định
         </button>
       </div>
-      <p className="mb-1 text-center text-[11px] text-slate-400">Kéo ngang trên sơ đồ để xoay</p>
     </div>
   );
 }

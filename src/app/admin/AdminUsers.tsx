@@ -1,5 +1,6 @@
 "use client";
 
+import Hint from "@/components/Hint";
 import PageHeader from "@/components/PageHeader";
 import StudentImport from "./StudentImport";
 import { useEffect, useState } from "react";
@@ -229,12 +230,15 @@ export default function AdminUsers({ matrix }: { matrix: MatrixRow[] }) {
 
   return (
     <div className="space-y-8">
-      <PageHeader title="Quản lý tài khoản" subtitle="Toàn quyền tạo, khóa và phân quyền tài khoản trong hệ thống." />
+      <PageHeader title="Quản lý tài khoản" />
 
       <section>
-        <button onClick={() => setMatrixOpen((v) => !v)} className="text-sm font-semibold text-slate-700 hover:text-red-700">
-          {matrixOpen ? "▾" : "▸"} Bảng phân quyền: mỗi vai trò mở những màn hình nào
+        <div className="flex items-center gap-2">
+          <button onClick={() => setMatrixOpen((v) => !v)} className="text-sm font-semibold text-slate-700 hover:text-red-700">
+          {matrixOpen ? "▾" : "▸"} Bảng phân quyền
         </button>
+          <Hint>Mỗi vai trò mở những màn hình nào. Một tài khoản có nhiều vai trò thì thấy màn hình của tất cả vai trò đó. Quản lý đặt sân chỉ thấy và duyệt các sân được giao.</Hint>
+        </div>
         {matrixOpen && (
           <div className="mt-2 overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-sm animate-rise-in">
             <table className="min-w-full text-sm">
@@ -261,9 +265,6 @@ export default function AdminUsers({ matrix }: { matrix: MatrixRow[] }) {
                 ))}
               </tbody>
             </table>
-            <p className="border-t border-slate-100 px-4 py-2 text-xs text-slate-500">
-              Một tài khoản có nhiều vai trò thì thấy các màn hình của tất cả vai trò đó. Quản lý đặt sân chỉ thấy và duyệt các sân được giao.
-            </p>
           </div>
         )}
       </section>
@@ -271,18 +272,19 @@ export default function AdminUsers({ matrix }: { matrix: MatrixRow[] }) {
       <StudentImport onDone={load} />
 
       <section>
-        <button
+        <div className="flex items-center gap-2">
+          <button
           onClick={() => setRegOpen((v) => !v)}
           className="text-sm font-semibold text-slate-700 hover:text-red-700"
         >
           {regOpen ? "▾" : "▸"} Đăng ký cơm trưa hộ cán bộ
         </button>
+          <Hint>
+            Dùng khi cán bộ lỡ hạn đăng ký hoặc không đăng nhập được. Hệ thống đăng ký cơm trưa các ngày thứ 2 đến thứ 6 trong khoảng đã chọn, <b>không cần chờ hạn tuần</b>. Ngày đã qua được bỏ qua, bữa trưa hôm nay còn đăng ký được đến 14:00.
+          </Hint>
+        </div>
         {regOpen && (
           <div className="mt-2 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm animate-rise-in">
-            <p className="text-xs text-slate-500">
-              Dùng khi cán bộ lỡ hạn đăng ký hoặc không đăng nhập được. Hệ thống đăng ký cơm trưa các ngày thứ 2 đến thứ 6 trong
-              khoảng đã chọn, <b>không cần chờ hạn tuần</b>. Ngày đã qua được bỏ qua, bữa trưa hôm nay còn đăng ký được đến 14:00.
-            </p>
             <div className="mt-3 grid gap-3 lg:grid-cols-[1fr_auto]">
               <div>
                 <input
@@ -622,9 +624,12 @@ export default function AdminUsers({ matrix }: { matrix: MatrixRow[] }) {
               </div>
               {rolesOpenId === u.id && (
                 <div className="basis-full rounded-xl bg-red-50/60 p-3 animate-pop-in">
-                  <p className="mb-2 text-xs text-slate-500">
-                    Tích các vai trò của <b>{u.name}</b>. Tài khoản thấy các màn hình của tất cả vai trò đã tích cùng lúc.
-                    {u.role === "STUDENT" && " Tài khoản sinh viên luôn là sinh viên và có thể thêm vai trò như Liên chi đoàn."}
+                  <p className="mb-2 flex items-center gap-2 text-sm font-semibold text-slate-700">
+                    {u.name}
+                    <Hint>
+                      Tích các vai trò của tài khoản này. Tài khoản thấy các màn hình của tất cả vai trò đã tích cùng lúc.
+                      {u.role === "STUDENT" && " Tài khoản sinh viên luôn là sinh viên và có thể thêm vai trò như Liên chi đoàn."}
+                    </Hint>
                   </p>
                   <div className="grid gap-x-6 gap-y-1.5 sm:grid-cols-2 lg:grid-cols-3">
                     {(u.role === "STUDENT" ? ASSIGNABLE_ROLES.filter((r) => r !== "OFFICER") : ASSIGNABLE_ROLES).map((r) => (
@@ -671,9 +676,9 @@ export default function AdminUsers({ matrix }: { matrix: MatrixRow[] }) {
               )}
               {editingId === u.id && (
                 <div className="basis-full rounded-xl bg-red-50/60 p-3 animate-pop-in">
-                  <p className="mb-2 text-xs text-slate-500">
-                    Sửa thông tin dùng để đăng nhập của <b>{u.name}</b>. Số điện thoại và mã (cán bộ / sinh viên) đều đăng nhập được, nên
-                    không được trùng với tài khoản khác.
+                  <p className="mb-2 flex items-center gap-2 text-sm font-semibold text-slate-700">
+                    {u.name}
+                    <Hint>Số điện thoại và mã (cán bộ / sinh viên) đều đăng nhập được, nên không được trùng với tài khoản khác.</Hint>
                   </p>
                   <div className="flex flex-wrap items-end gap-3">
                     <label className="text-xs font-medium text-slate-600">

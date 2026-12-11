@@ -1,11 +1,14 @@
+import Hint from "@/components/Hint";
+
 /** Shared gradient banner shown at the top of every staff page. */
 export default function PageHeader({
   title,
-  subtitle,
+  note,
   children,
 }: {
   title: string;
-  subtitle?: string;
+  /** Explanation behind an exclamation mark. */
+  note?: string;
   /** Optional right-hand content (buttons, counters). */
   children?: React.ReactNode;
 }) {
@@ -15,8 +18,10 @@ export default function PageHeader({
       <div className="pointer-events-none absolute -bottom-14 right-32 h-32 w-32 rounded-full bg-white/10" />
       <div className="relative flex flex-wrap items-center justify-between gap-4">
         <div className="min-w-0">
-          <h1 className="text-xl font-bold leading-tight sm:text-2xl">{title}</h1>
-          {subtitle && <p className="mt-1 text-sm text-red-100">{subtitle}</p>}
+          <div className="flex items-center gap-2">
+            <h1 className="text-xl font-bold leading-tight sm:text-2xl">{title}</h1>
+            {note && <Hint>{note}</Hint>}
+          </div>
         </div>
         {children && <div className="flex items-center gap-2">{children}</div>}
       </div>

@@ -1,5 +1,6 @@
 "use client";
 
+import Hint from "@/components/Hint";
 import { useCallback, useEffect, useState } from "react";
 import {
   CLUB_POINTS,
@@ -150,8 +151,10 @@ export default function HallRulesTab() {
       <WeekPlan />
 
       <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-        <h2 className="font-semibold text-slate-800">Phản ánh, báo sự cố</h2>
-        <p className="text-xs text-slate-500">Chỉ Liên chi đoàn đọc được; danh tính người gửi được bảo mật.</p>
+        <h2 className="flex items-center gap-2 font-semibold text-slate-800">
+          Phản ánh, báo sự cố
+          <Hint>Chỉ Liên chi đoàn đọc được; danh tính người gửi được bảo mật.</Hint>
+        </h2>
         <select value={category} onChange={(e) => setCategory(e.target.value)} className={`${input} mt-2 block w-full`} aria-label="Loại phản ánh">
           {REPORT_CATEGORIES.map((c) => (
             <option key={c.key} value={c.key}>
@@ -175,8 +178,10 @@ export default function HallRulesTab() {
       </section>
 
       <section className="rounded-2xl border border-slate-200 bg-white p-4 text-sm shadow-sm">
-        <h2 className="font-semibold text-slate-800">Quy định sử dụng nhà thi đấu đa năng</h2>
-        <p className="text-xs text-slate-500">Tóm tắt văn bản của Ban Chấp hành Liên chi đoàn Phân hiệu, ngày 09/12/2026.</p>
+        <h2 className="flex items-center gap-2 font-semibold text-slate-800">
+          Quy định nhà thi đấu
+          <Hint>Tóm tắt văn bản của Ban Chấp hành Liên chi đoàn Phân hiệu, ngày 09/12/2026.</Hint>
+        </h2>
         {SECTIONS.map((s) => (
           <details key={s.title} className="mt-2 rounded-xl bg-slate-50 px-3 py-2">
             <summary className="cursor-pointer font-medium text-slate-700">{s.title}</summary>

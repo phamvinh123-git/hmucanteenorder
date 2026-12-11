@@ -77,7 +77,7 @@ export default function AlertsView({ initial, history: initialHistory }: { initi
 
   return (
     <div className="space-y-6">
-      <PageHeader title="Cảnh báo" subtitle="Hệ thống tự rà soát dữ liệu: tài khoản, suất ăn, đặt sân và đăng nhập. Chỉ tính các buổi ăn trong 30 ngày gần đây và sắp tới." />
+      <PageHeader title="Cảnh báo" note="Hệ thống tự rà soát dữ liệu: tài khoản, suất ăn, đặt sân và đăng nhập. Chỉ tính các buổi ăn trong 30 ngày gần đây và sắp tới." />
 
       <div className={`flex flex-wrap items-center justify-between gap-3 rounded-3xl p-5 text-white shadow-lg ${good ? "bg-gradient-to-r from-emerald-600 to-emerald-500" : "bg-gradient-to-r from-red-600 to-orange-500"}`}>
         <div>

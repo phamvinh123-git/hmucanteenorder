@@ -68,7 +68,7 @@ export default function ArchivesView() {
 
   return (
     <div className="space-y-4">
-      <PageHeader title="Lưu trữ sinh viên" subtitle="Mỗi lần reset toàn bộ sinh viên, dữ liệu được lưu lại ở đây. Bạn có thể khôi phục bất cứ lúc nào." />
+      <PageHeader title="Lưu trữ sinh viên" note="Mỗi lần reset toàn bộ sinh viên, dữ liệu được lưu lại ở đây. Bạn có thể khôi phục bất cứ lúc nào." />
 
       {message && <p className="rounded-lg bg-green-50 px-3 py-2 text-sm text-green-700 animate-pop-in">{message}</p>}
 

@@ -1,5 +1,6 @@
 "use client";
 
+import Hint from "@/components/Hint";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { localDateKey } from "@/lib/client-session-rules";
 import { COURT_KINDS, openDaysLabel, WEEKDAYS, type CourtKind, needsCaptain } from "@/lib/court-kinds";
@@ -57,7 +58,7 @@ function hour(t: string) {
 }
 
 /** Step title with a numbered bubble. */
-function Step({ n, title, hint }: { n: number; title: string; hint?: string }) {
+function Step({ n, title, hint, info }: { n: number; title: string; hint?: string; info?: React.ReactNode }) {
   return (
     <div className="mb-2 flex items-center gap-2">
       <span className="flex h-6 w-6 items-center justify-center rounded-full bg-gradient-to-br from-red-600 to-red-400 text-xs font-bold text-white">
@@ -65,6 +66,7 @@ function Step({ n, title, hint }: { n: number; title: string; hint?: string }) {
       </span>
       <h2 className="text-sm font-semibold text-slate-800">{title}</h2>
       {hint && <span className="text-xs text-slate-400">{hint}</span>}
+      {info && <Hint>{info}</Hint>}
     </div>
   );
 }
@@ -158,8 +160,6 @@ export default function CourtBoard({ mode }: { mode: Mode }) {
   const kindCourts = (courts ?? []).filter((c) => activeKind !== null && inGroup(c, activeKind));
   const court = kindCourts.find((c) => c.id === courtId) ?? kindCourts.find((c) => c.open) ?? kindCourts[0] ?? null;
   const slot = court?.slots.find((s) => s.id === slotId) ?? null;
-  const kindDays = Array.from(new Set(kindCourts.flatMap((c) => c.openDays)));
-  const kindHours = kindCourts[0]?.slots.map((s) => `${hour(s.startTime)}–${hour(s.endTime)}`).join(", ");
 
   /** Is the chosen sport lent out on this day? (Everything is "open" until the courts have loaded.) */
   const dayOpen = (k: string) => kindCourts.length === 0 || kindCourts.some((c) => c.openDays.includes(dayOfKey(k)));
@@ -225,18 +225,6 @@ export default function CourtBoard({ mode }: { mode: Mode }) {
     <div className="space-y-6 pb-28">
       {celebrate > 0 && <Confetti key={celebrate} />}
 
-      {/* Hero: what can be rented and when */}
-      <div className="court-hero rounded-3xl p-5 text-white shadow-lg">
-        <p className="text-xs font-medium uppercase tracking-wide text-white/80">Đặt sân Phân hiệu</p>
-        <h2 className="mt-1 text-xl font-bold sm:text-2xl">Chọn sân, chọn ca, chơi thôi! 🎉</h2>
-        {activeKind && kindDays.length > 0 && (
-          <p className="mt-2 inline-block rounded-full bg-white/20 px-3 py-1 text-xs backdrop-blur">
-            {kinds.find((k) => k.key === activeKind)?.label}: cho thuê <b>{openDaysLabel(kindDays)}</b>
-            {kindHours ? ` · ca ${kindHours}` : ""}
-          </p>
-        )}
-      </div>
-
       {notice && (
         <div className="flex items-center gap-3 rounded-2xl bg-green-50 px-4 py-3 text-sm text-green-800 animate-pop-in">
           <span className="flex h-8 w-8 items-center justify-center rounded-full bg-green-500 text-white" aria-hidden>
@@ -275,7 +263,7 @@ export default function CourtBoard({ mode }: { mode: Mode }) {
 
       {activeKind && (
         <section>
-          <Step n={2} title="Chọn ngày" hint="Ngày mờ là sân nghỉ" />
+          <Step n={2} title="Chọn ngày" />
           <div className="no-scrollbar flex gap-2 overflow-x-auto pb-1">
             {days.map((k, i) => {
               const open = dayOpen(k);
@@ -310,7 +298,19 @@ export default function CourtBoard({ mode }: { mode: Mode }) {
 
       {kindCourts.length > 0 && (
         <section>
-          <Step n={3} title="Chọn sân trên sơ đồ" hint={`${fmtKey(day)}`} />
+          <Step
+            n={3}
+            title="Chọn sân trên sơ đồ"
+            hint={fmtKey(day)}
+            info={
+              <>
+                Chạm vào sân để chọn, sau đó chọn ca. Kéo ngang trên sơ đồ để xoay. Ngày mờ là sân nghỉ.
+                <br />
+                {kindCourts.some((c) => needsCaptain(c.kind)) && "Sân này do đội trưởng CLB nộp đơn. "}
+                Liên chi đoàn xét duyệt{court?.managerName ? `, rồi quản lý sân (${court.managerName})` : ""}; được duyệt thì lượt đặt mới có hiệu lực (xem ở mục Lịch của tôi).
+              </>
+            }
+          />
           <div className="rounded-3xl bg-gradient-to-b from-slate-50 to-white p-3 ring-1 ring-slate-200">
             <HallMap
               // A fresh plan (and starting angle) for each place.
@@ -330,16 +330,6 @@ export default function CourtBoard({ mode }: { mode: Mode }) {
                 setNotice(null);
               }}
             />
-            <p className="px-2 pb-2 text-center text-xs text-slate-500">
-              Chạm vào sân để chọn, sau đó chọn ca.{" "}
-              {kindCourts.some((c) => needsCaptain(c.kind)) ? (
-                <>
-                  Sân này do <b>đội trưởng CLB</b> nộp đơn,{" "}
-                </>
-              ) : null}
-              <b>Liên chi đoàn</b> xét duyệt{court?.managerName ? <>, rồi quản lý sân ({court.managerName})</> : null}; được duyệt thì lượt đặt mới có
-              hiệu lực (xem trạng thái ở mục &quot;Của tôi&quot;).
-            </p>
           </div>
         </section>
       )}
@@ -443,12 +433,16 @@ export default function CourtBoard({ mode }: { mode: Mode }) {
             <p className="text-sm text-slate-700">
               <b>{court.name}</b> · {fmtKey(day)} · {hour(slot.startTime)}–{hour(slot.endTime)}
             </p>
-            {court.startsAs === "PENDING" && (
-              <p className="text-xs text-amber-700">
-                Lượt đặt sẽ gửi Liên chi đoàn duyệt{court.managerName ? `, rồi chuyển ${court.managerName} (quản lý sân) duyệt lần cuối` : ""}.
+            {court.startsAs !== "APPROVED" && (
+              <p className="mt-1 flex items-center gap-1.5 text-xs text-amber-700">
+                Cần duyệt
+                <Hint>
+                  {court.startsAs === "UNION_APPROVED"
+                    ? "Lượt đặt sẽ gửi quản lý sân duyệt."
+                    : `Lượt đặt sẽ gửi Liên chi đoàn duyệt${court.managerName ? `, rồi chuyển ${court.managerName} (quản lý sân) duyệt lần cuối` : ""}.`}
+                </Hint>
               </p>
             )}
-            {court.startsAs === "UNION_APPROVED" && <p className="text-xs text-amber-700">Lượt đặt sẽ gửi quản lý sân duyệt.</p>}
             {court.needsMembers && (
               <div className="mt-2 rounded-2xl bg-slate-50 p-2 text-sm">
                 <p className="text-xs font-medium text-slate-600">

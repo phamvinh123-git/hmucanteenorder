@@ -122,7 +122,7 @@ export default function ScheduleView() {
 
   return (
     <div className="space-y-4">
-      <PageHeader title="Lịch tuần" subtitle="Tổng quan số suất ăn Trưa/Tối mỗi ngày. Nhấp vào 1 ô để xem danh sách, tích đã lấy đồ ăn, hoặc in danh sách." />
+      <PageHeader title="Lịch tuần" note="Tổng quan số suất ăn Trưa/Tối mỗi ngày. Nhấp vào 1 ô để xem danh sách, tích đã lấy đồ ăn, hoặc in danh sách." />
 
       <div className="flex w-fit overflow-hidden rounded-lg border border-slate-300 text-sm">
         {(

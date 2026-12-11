@@ -1,5 +1,6 @@
 "use client";
 
+import Hint from "@/components/Hint";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -68,7 +69,7 @@ export default function ProfileForm({ role, initial }: { role: string; initial: 
 
   return (
     <div className="mx-auto max-w-2xl space-y-6">
-      <PageHeader title="Hồ sơ cá nhân" subtitle="Xem và cập nhật thông tin của bạn." />
+      <PageHeader title="Hồ sơ cá nhân" />
 
       <form onSubmit={onSubmit} className="space-y-5 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm animate-rise-in">
         <div>
@@ -78,7 +79,16 @@ export default function ProfileForm({ role, initial }: { role: string; initial: 
 
         <div className="grid gap-4 sm:grid-cols-2">
           <div>
-            <label className={labelCls}>{isOfficer ? "Số điện thoại (đăng nhập, có thể đổi)" : "Số điện thoại (tên đăng nhập)"}</label>
+            <div className="flex items-center gap-1.5">
+              <label className={labelCls}>Số điện thoại</label>
+              <Hint>
+                {!canEditPhone
+                  ? "Dùng để đăng nhập. Cần đổi số, vui lòng liên hệ bộ phận bán hàng."
+                  : isOfficer
+                    ? "Có thể đăng nhập bằng số này hoặc mã cán bộ. Đổi số thì lần sau dùng số mới."
+                    : "Dùng để đăng nhập. Đổi số thì lần sau dùng số mới."}
+              </Hint>
+            </div>
             {canEditPhone ? (
               <>
                 <input
@@ -87,24 +97,20 @@ export default function ProfileForm({ role, initial }: { role: string; initial: 
                   inputMode="numeric"
                   className={inputCls}
                 />
-                <p className="mt-1 text-xs text-slate-400">
-                  {isOfficer
-                    ? "Có thể đăng nhập bằng số này hoặc mã cán bộ. Đổi số thì lần sau dùng số mới."
-                    : "Lần đăng nhập sau dùng số này."}
-                </p>
               </>
             ) : (
               <>
                 <input value={initial.phone} readOnly className={`${inputCls} bg-slate-50 text-slate-500`} />
-                <p className="mt-1 text-xs text-slate-400">Cần đổi số điện thoại, vui lòng liên hệ bộ phận bán hàng.</p>
               </>
             )}
           </div>
           {isOfficer && (
             <div>
-              <label className={labelCls}>Mã cán bộ (đăng nhập)</label>
+              <div className="flex items-center gap-1.5">
+                <label className={labelCls}>Mã cán bộ</label>
+                <Hint>Dùng để đăng nhập. Cố định theo danh sách cán bộ, không đổi được.</Hint>
+              </div>
               <input value={initial.staffCode ?? ""} readOnly className={`${inputCls} bg-slate-50 font-mono text-slate-500`} />
-              <p className="mt-1 text-xs text-slate-400">Cố định theo danh sách cán bộ, không đổi được.</p>
             </div>
           )}
           {isStudent && initial.staffCode && (

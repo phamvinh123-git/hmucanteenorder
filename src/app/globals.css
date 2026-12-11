@@ -406,20 +406,6 @@ input {
   }
 }
 
-.court-hero {
-  background: linear-gradient(120deg, #be1651, #ea6f9a, #7c3aed, #be1651);
-  background-size: 300% 300%;
-  animation: hero-shift 12s ease infinite;
-}
-@keyframes hero-shift {
-  0%,
-  100% {
-    background-position: 0% 50%;
-  }
-  50% {
-    background-position: 100% 50%;
-  }
-}
 
 .slot-pulse {
   animation: ring-pulse 1.6s ease-out infinite;
@@ -784,7 +770,6 @@ input {
   .hall3d-zone.is-selected,
   .hall3d-tick,
   .court3d.is-selected .court3d-stage,
-  .court-hero,
   .slot-pulse,
   .confetti span {
     animation: none;

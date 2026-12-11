@@ -1,5 +1,6 @@
 "use client";
 
+import Hint from "@/components/Hint";
 import PageHeader from "@/components/PageHeader";
 import { useEffect, useRef, useState } from "react";
 import { localDateKey, LOW_MEAL_THRESHOLD } from "@/lib/client-session-rules";
@@ -885,7 +886,7 @@ export default function SalesTools({ canResetAll = false }: { canResetAll?: bool
 
   return (
     <div className="space-y-8">
-      <PageHeader title="Bán hàng" subtitle="Đăng ký suất ăn cho sinh viên và quản lý danh sách sinh viên." />
+      <PageHeader title="Bán hàng" />
 
       <section>
         <div className="overflow-hidden rounded-2xl border border-red-100 bg-white shadow-sm animate-rise-in">
@@ -1887,10 +1888,12 @@ export default function SalesTools({ canResetAll = false }: { canResetAll?: bool
 
                       {/* ---- 3. Every meal, with what can be done to it */}
                       <div>
-                        <p className="font-semibold text-slate-700">Lịch buổi ăn</p>
-                        <p className="mb-1 text-xs text-slate-500">
+                        <p className="mb-1 flex items-center gap-2 font-semibold text-slate-700">
+                          Lịch buổi ăn
+                          <Hint>
                           <b>Đổi ngày</b>: chuyển buổi sang ngày khác, số buổi không đổi · <b>Hủy hộ + bù</b>: sinh viên hủy buổi, được bù 1 buổi · <b>Xóa</b>: bỏ hẳn buổi, không bù · <b>Khôi phục</b>: trả buổi đã hủy về lịch · <b>Dời</b>: chuyển buổi trùng sang
                           ngày trống.
+                          </Hint>
                         </p>
                         <ul className="max-h-80 divide-y divide-slate-100 overflow-y-auto rounded-xl border border-slate-200 bg-white">
                           {[...detail.sessions]
@@ -2089,11 +2092,13 @@ export default function SalesTools({ canResetAll = false }: { canResetAll?: bool
                         <div className="rounded-xl border border-dashed border-slate-300 bg-white p-3">
                           {addCancelOpenId === s.id ? (
                             <div className="space-y-2 animate-pop-in">
-                              <p className="text-xs font-semibold text-slate-700">Thêm buổi đã hủy vào lịch</p>
-                              <p className="text-xs text-slate-500">
+                              <p className="flex items-center gap-2 text-xs font-semibold text-slate-700">
+                                Thêm buổi đã hủy vào lịch
+                                <Hint>
                                 Dùng khi bạn ấy đã hủy một buổi mà buổi đó không còn trong lịch. Hệ thống thêm buổi đó vào lịch dưới
                                 dạng <b>đã hủy</b>. Số buổi của gói giữ nguyên như đã mua: nếu gói đã đủ buổi thì chỉ ghi nhận, không
                                 thêm buổi bù; chỉ khi gói đang thiếu buổi mới thêm một buổi bù.
+                                </Hint>
                               </p>
                               <div className="flex flex-wrap items-center gap-2">
                                 {detail.registrations.length > 1 && (
@@ -2167,12 +2172,14 @@ export default function SalesTools({ canResetAll = false }: { canResetAll?: bool
                       <div className="rounded-xl border border-dashed border-slate-300 bg-white p-3">
                         {missedOpenId === s.id ? (
                           <div className="space-y-2 animate-pop-in">
-                            <p className="text-xs font-semibold text-slate-700">Ghi nhận buổi đã ăn nhưng chưa có trong lịch</p>
-                            <p className="text-xs text-slate-500">
+                            <p className="flex items-center gap-2 text-xs font-semibold text-slate-700">
+                              Ghi nhận buổi đã ăn nhưng chưa có trong lịch
+                              <Hint>
                               Dùng khi nhân viên quên đăng ký một buổi mà bạn ấy đã ăn (ví dụ chọn nhầm &quot;Bắt đầu từ tối&quot; dù
                               bạn ấy đã ăn trưa). Buổi được ghi là đã ăn, và hệ thống lấy đúng buổi cuối cùng còn lại trong lịch hiện tại của bạn
                               ấy (kể cả gói khác, kể cả buổi bù) chuyển sang ngày đã ăn, nên tổng số buổi không đổi. Ghi nhận được cả
                               bữa trưa lẫn tối.
+                              </Hint>
                             </p>
                             <div className="flex flex-wrap items-center gap-2">
                               {detail.registrations.length > 1 && (

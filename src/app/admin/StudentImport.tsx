@@ -1,5 +1,6 @@
 "use client";
 
+import Hint from "@/components/Hint";
 import { useState } from "react";
 import { parseDelimited, readXlsx, type Sheet } from "@/lib/read-sheet";
 import { FIELD_LABEL, guessColumns, isWorkStudy, matchMajor, matchYear, type Columns, type Field, type ImportRow } from "@/lib/student-import";
@@ -166,12 +167,12 @@ export default function StudentImport({ onDone }: { onDone?: () => void }) {
 
   return (
     <section>
+      <div className="flex items-center gap-2">
       <button onClick={() => setOpen((v) => !v)} className="text-sm font-semibold text-slate-700 hover:text-red-700">
-        {open ? "▾" : "▸"} Nhập danh sách sinh viên (tạo tài khoản cả lớp)
+        {open ? "▾" : "▸"} Nhập danh sách sinh viên
       </button>
-      {open && (
-        <div className="mt-2 space-y-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm animate-rise-in">
-          <ul className="list-disc space-y-0.5 pl-5 text-xs text-slate-500">
+        <Hint>
+          <ul className="list-disc space-y-1 pl-5">
             <li>
               File cần dòng tiêu đề có <b>Họ và tên</b> và ít nhất một trong hai cột <b>Mã sinh viên</b>, <b>Số điện thoại</b> (thêm Lớp, Ngành
               nếu có).
@@ -187,7 +188,10 @@ export default function StudentImport({ onDone }: { onDone?: () => void }) {
               <b>Mã định danh căn tin</b> cấp tiếp theo thứ tự các dòng trong file (người đã có mã thì giữ mã cũ).
             </li>
           </ul>
-
+        </Hint>
+      </div>
+      {open && (
+        <div className="mt-2 space-y-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm animate-rise-in">
           <div className="flex flex-wrap items-center gap-3">
             <input
               type="file"

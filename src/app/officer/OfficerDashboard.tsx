@@ -1,5 +1,6 @@
 "use client";
 
+import Hint from "@/components/Hint";
 import { useMemo, useState } from "react";
 import PageHeader from "@/components/PageHeader";
 import { cancelCutoff, localDateKey } from "@/lib/client-session-rules";
@@ -181,7 +182,7 @@ export default function OfficerDashboard({
     <div className="space-y-6">
       <PageHeader
         title="Đặt cơm trưa cho cán bộ"
-        subtitle={`Đăng ký đến 9h sáng thứ 2 của tuần ăn · chỉ ăn trưa · hủy cơm trước ${cutoffHour}h00 sáng cùng ngày.`}
+        note={`Đăng ký đến 9h sáng thứ 2 của tuần ăn · chỉ ăn trưa · hủy cơm trước ${cutoffHour}h00 sáng cùng ngày.`}
       >
         <a
           href="/huong-dan"
@@ -193,15 +194,16 @@ export default function OfficerDashboard({
         </a>
       </PageHeader>
 
-      {autoRegister && (
-        <p className="rounded-xl border border-sky-200 bg-sky-50 px-4 py-3 text-sm text-sky-800">
-          Cơm trưa thứ 2 đến thứ 6 của bạn được <b>đăng ký tự động</b> mỗi tuần. Ngày nào không ăn, bạn bỏ chọn và bấm Lưu đăng ký
-          (hoặc bấm Hủy cơm) trước hạn; hệ thống sẽ không tự thêm lại ngày đã bỏ.
-        </p>
-      )}
-
       <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm animate-rise-in">
-        <h2 className="mb-3 text-base font-bold text-slate-800">Lịch đăng ký cơm theo tuần</h2>
+        <div className="mb-3 flex items-center gap-2">
+          <h2 className="text-base font-bold text-slate-800">Lịch đăng ký cơm theo tuần</h2>
+          {autoRegister && (
+            <Hint>
+              Cơm trưa thứ 2 đến thứ 6 được <b>đăng ký tự động</b> mỗi tuần. Ngày nào không ăn, bạn bỏ chọn và bấm Lưu đăng ký (hoặc bấm Hủy cơm)
+              trước hạn; hệ thống sẽ không tự thêm lại ngày đã bỏ.
+            </Hint>
+          )}
+        </div>
 
         <div className="mb-4 flex flex-wrap items-center gap-2 text-sm">
           <button
@@ -249,16 +251,16 @@ export default function OfficerDashboard({
               <b>
                 {weekdayLong.format(openWeek.deadline)} {fullDate.format(openWeek.deadline)}
               </b>
-              . Quá hạn sẽ không thêm được ngày mới.
             </>
           ) : viewMonday.getTime() < thisMonday.getTime() ? (
             "Tuần đã qua, chỉ để xem."
           ) : viewMonday.getTime() === thisMonday.getTime() ? (
-            "Tuần đang diễn ra đã hết hạn đăng ký. Muốn bỏ một ngày, dùng nút Hủy cơm ở mục Cơm sắp tới."
+            <>
+              Đã hết hạn đăng ký tuần này. <Hint>Muốn bỏ một ngày, dùng nút Hủy cơm ở mục Cơm sắp tới.</Hint>
+            </>
           ) : (
             <>
-              Chưa đến thời gian đăng ký tuần này (mở từ thứ 7 ngày {fullDate.format(addDaysLocal(viewMonday, -9))}).
-              Chỉ đăng ký trước 1 tuần.
+              Mở đăng ký từ thứ 7 ngày {fullDate.format(addDaysLocal(viewMonday, -9))}.
             </>
           )}
         </p>

@@ -1,3 +1,4 @@
+import Hint from "@/components/Hint";
 import { requireUser } from "@/lib/guard";
 import { prisma } from "@/lib/db";
 import { Fragment } from "react";
@@ -95,7 +96,7 @@ export default async function SchedulePrintPage({
       `}</style>
 
       <div className="mx-auto flex justify-between items-center gap-2 p-2 print:hidden">
-        <p className="text-xs text-slate-500">Xem trước khổ 80mm (máy in nhiệt / iPOS). Ctrl/Cmd+P để in.</p>
+        <Hint>Xem trước khổ 80mm (máy in nhiệt / iPOS). Bấm In hoặc Ctrl/Cmd+P.</Hint>
         <PrintButton />
       </div>
 

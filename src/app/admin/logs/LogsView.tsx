@@ -94,7 +94,7 @@ export default function LogsView({ logs, limit }: { logs: LogRow[]; limit: numbe
 
   return (
     <div className="space-y-4">
-      <PageHeader title="Nhật ký hoạt động" subtitle={`${limit} hoạt động gần nhất trong hệ thống.`} />
+      <PageHeader title="Nhật ký hoạt động" note={`${limit} hoạt động gần nhất trong hệ thống.`} />
 
       <div className="flex flex-wrap items-center gap-2 animate-rise-in">
         <input

@@ -1,5 +1,6 @@
 "use client";
 
+import Hint from "@/components/Hint";
 import { useState } from "react";
 import { addDays } from "date-fns";
 import { localDateKey } from "@/lib/client-session-rules";
@@ -77,11 +78,14 @@ export default function CloseDayTool({ onDone }: { onDone?: () => void }) {
       {open && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" onClick={close}>
           <div className="w-full max-w-md rounded-2xl bg-white p-5 shadow-xl animate-pop-in" onClick={(e) => e.stopPropagation()}>
-            <h3 className="text-base font-bold text-slate-800">Hủy cơm cả ngày (trường nghỉ)</h3>
-            <p className="mt-1 text-xs text-slate-500">
-              Hủy mọi suất ăn của ngày được chọn. Sinh viên được bù đủ số buổi đã hủy (xếp vào cuối lịch, không rơi vào ngày nghỉ; suất tự đăng ký online thì chỉ hủy); cán bộ chỉ bị
-              hủy suất trưa, không bù.
-            </p>
+            <h3 className="flex items-center gap-2 text-base font-bold text-slate-800">
+              Hủy cơm cả ngày (trường nghỉ)
+              <Hint>
+                Sinh viên được bù đủ số buổi đã hủy (xếp vào cuối lịch, không rơi vào ngày nghỉ; suất tự đăng ký online thì chỉ hủy); cán bộ chỉ bị
+                hủy suất trưa, không bù.
+              </Hint>
+            </h3>
+            <p className="mt-1 text-xs text-slate-500">Hủy mọi suất ăn của ngày được chọn.</p>
 
             {done ? (
               <div className="mt-4 space-y-2">

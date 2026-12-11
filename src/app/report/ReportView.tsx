@@ -1,5 +1,6 @@
 "use client";
 
+import Hint from "@/components/Hint";
 import PageHeader from "@/components/PageHeader";
 import { useEffect, useState } from "react";
 import { localDateKey } from "@/lib/client-session-rules";
@@ -145,7 +146,6 @@ export default function ReportView() {
       <div className="print:hidden">
         <PageHeader
           title="Báo cáo"
-          subtitle={`Số suất đã đặt và đã ăn của từng ${isOfficer ? "cán bộ" : group === "ALL" ? "người" : "sinh viên"} theo thời gian.`}
         />
       </div>
       <div className="hidden print:block text-center">
@@ -321,7 +321,8 @@ export default function ReportView() {
           <div id="report-new-registrations" className="scroll-mt-4 animate-rise-in print:break-before-page" style={{ animationDelay: "160ms" }}>
             <p className="mb-2 text-sm font-semibold text-slate-700">
               Sinh viên mới đăng ký ({newRegistrations?.length ?? 0})
-              <span className="ml-2 font-normal text-slate-400 print:hidden">Lần đầu đăng ký ăn trong khoảng thời gian này</span>
+              {" "}
+              <Hint>Lần đầu đăng ký ăn trong khoảng thời gian này.</Hint>
             </p>
             <RegistrationList rows={newRegistrations} emptyLabel="Không có sinh viên mới đăng ký trong khoảng thời gian này." />
           </div>
@@ -329,9 +330,8 @@ export default function ReportView() {
           <div id="report-renewals" className="scroll-mt-4 animate-rise-in print:break-before-page" style={{ animationDelay: "200ms" }}>
             <p className="mb-2 text-sm font-semibold text-slate-700">
               Sinh viên mới gia hạn ({renewals?.length ?? 0})
-              <span className="ml-2 font-normal text-slate-400 print:hidden">
-                Đã đăng ký từ trước, mua thêm đợt mới trong khoảng thời gian này
-              </span>
+              {" "}
+              <Hint>Đã đăng ký từ trước, mua thêm đợt mới trong khoảng thời gian này.</Hint>
             </p>
             <RegistrationList rows={renewals} emptyLabel="Không có sinh viên nào gia hạn trong khoảng thời gian này." />
           </div>
