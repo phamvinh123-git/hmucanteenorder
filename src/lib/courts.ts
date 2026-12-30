@@ -48,7 +48,8 @@ export function bookingBlock(
  * manager of that court). The student union's own booking skips its own step. Everyone else waits for the union.
  */
 export function initialBookingStatus(who: Actor, court: CourtRef & { kind: string }): "PENDING" | "UNION_APPROVED" | "APPROVED" {
-  if (isTopRole(who.roles)) return "APPROVED";
+  // Badminton: the website checks every rule when the session is registered, so nobody has to approve it.
+  if (isTopRole(who.roles) || court.kind === "BADMINTON") return "APPROVED";
   // A manager of another court books badminton and table tennis like everyone else (the union approves).
   if (hasRole(who.roles, "COURT_MANAGER") && (court.managerId === who.userId || (!needsCaptain(court.kind) && !isIndividualKind(court.kind)))) return "APPROVED";
   if (hasRole(who.roles, "UNION")) return court.managerId ? "UNION_APPROVED" : "APPROVED";

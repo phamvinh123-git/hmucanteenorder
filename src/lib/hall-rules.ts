@@ -145,16 +145,21 @@ export function limitProblem(mine: { date: Date; startTime: string }[], date: Da
   return null;
 }
 
+/** A badminton session someone is named to play that has not ended yet; `day` is "YYYY-MM-DD". */
+export type HeldSession = { day: string; startTime: string };
+
 /**
- * Badminton's own rules, checked before the general ones. `playing`: the start times of the badminton sessions the
- * person is already named to play that day. Returns why they may not play at `startTime`, or null.
+ * Badminton's own rules, checked before the general ones, for playing on `day` at `startTime`. `playing`: the start
+ * times of the sessions the person is named to play that day; `held`: their sessions not played yet, on any day.
+ * One session a day, and only one unplayed session at a time. Returns why not, or null.
  */
-export function badmintonProblem(playing: string[], startTime: string) {
-  if (playing.length < BADMINTON_PER_DAY) return null;
-  const at = `${Number(playing[0].slice(0, 2))}h`;
-  return playing.includes(startTime)
-    ? `đã có tên trên một sân khác lúc ${at}.`
-    : `đã có tên trong ca ${at}, mỗi người chỉ đánh ${BADMINTON_PER_DAY} ca cầu lông một ngày.`;
+export function badmintonProblem(day: string, startTime: string, playing: string[], held: HeldSession[]) {
+  const hour = (time: string) => `${Number(time.slice(0, 2))}h`;
+  if (playing.includes(startTime)) return `đã có tên trên một sân khác lúc ${hour(startTime)}.`;
+  if (playing.length >= BADMINTON_PER_DAY) return `đã có tên trong ca ${hour(playing[0])}, mỗi người chỉ đánh ${BADMINTON_PER_DAY} ca cầu lông một ngày.`;
+  const other = held.find((h) => h.day !== day || h.startTime !== startTime);
+  if (!other) return null;
+  return `đang giữ ca ${hour(other.startTime)} ngày ${other.day.slice(8, 10)}/${other.day.slice(5, 7)} chưa chơi, chơi xong hoặc hủy mới đăng ký tiếp.`;
 }
 
 /** Defaults of the settings the Liên chi đoàn can change. */

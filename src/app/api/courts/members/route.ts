@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getSession } from "@/lib/auth";
 import { canUseCourts, parseDayKey } from "@/lib/courts";
-import { accountPhone, badmintonTimes, findPerson, hallSettings, penaltyOf, weekBookings, writtenPhone } from "@/lib/hall";
+import { accountPhone, badmintonHeld, badmintonTimes, findPerson, hallSettings, penaltyOf, weekBookings, writtenPhone } from "@/lib/hall";
 import { limitsOf } from "@/lib/hall-rules";
 
 // Who a code or phone number belongs to: fills in the registration table (name, class, mã sinh viên, phone) for
@@ -13,7 +13,7 @@ export async function GET(req: NextRequest) {
   const person = await findPerson(req.nextUrl.searchParams.get("code") ?? "");
   if (!person) return NextResponse.json({ error: "Không tìm thấy. Nhập đúng mã sinh viên hoặc số điện thoại." }, { status: 404 });
   const day = parseDayKey(req.nextUrl.searchParams.get("date") ?? "") ?? new Date();
-  const [settings, penalty, week] = await Promise.all([hallSettings(), penaltyOf(person.id), weekBookings(day)]);
+  const [settings, penalty, week, held] = await Promise.all([hallSettings(), penaltyOf(person.id), weekBookings(day), badmintonHeld()]);
   const phone = accountPhone(person);
   return NextResponse.json({
     id: person.id,
@@ -26,6 +26,7 @@ export async function GET(req: NextRequest) {
     me: person.id === session.userId,
     weekCount: week(person.id).length,
     badmintonTimes: badmintonTimes(week(person.id), day),
+    badmintonHeld: held(person.id),
     maxPerWeek: limitsOf(settings).maxPerWeek,
     lockedUntil: penalty.lockedUntil,
   });

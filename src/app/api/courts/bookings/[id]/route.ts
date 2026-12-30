@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/db";
 import { getSession } from "@/lib/auth";
-import { canDecideStep, canManageCourt, LIVE_STATUSES, slotStartsAt, statusAfterApproval } from "@/lib/courts";
+import { canCoordinateHall, canDecideStep, canManageCourt, LIVE_STATUSES, slotStartsAt, statusAfterApproval } from "@/lib/courts";
 import { localDateKey } from "@/lib/client-session-rules";
 import { logActivity } from "@/lib/log";
 import { isIndividualKind, LATE_CANCEL_HOURS } from "@/lib/hall-rules";
@@ -57,8 +57,9 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
   return NextResponse.json({ ok: true, status: next });
 }
 
-// Cancel a booking: its owner until the slot starts; whoever manages the court at any time.
-export async function DELETE(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+// Cancel a booking: its owner until the slot starts; whoever manages the court at any time, and for badminton and
+// table tennis the student union too.
+export async function DELETE(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const session = await getSession();
   if (!session) return NextResponse.json({ error: "Chưa đăng nhập." }, { status: 401 });
   const { id } = await params;
@@ -66,7 +67,7 @@ export async function DELETE(_req: NextRequest, { params }: { params: Promise<{ 
   const booking = await prisma.courtBooking.findUnique({ where: { id }, include: { court: true, slot: true } });
   if (!booking) return NextResponse.json({ error: "Không tìm thấy lượt đặt." }, { status: 404 });
   const owner = booking.userId === session.userId;
-  const manager = canManageCourt(session, booking.court);
+  const manager = canManageCourt(session, booking.court) || (!owner && isIndividualKind(booking.court.kind) && canCoordinateHall(session.roles));
   if (!owner && !manager) return NextResponse.json({ error: "Không có quyền hủy lượt đặt này." }, { status: 403 });
   if (!LIVE_STATUSES.includes(booking.status)) {
     return NextResponse.json({ error: "Lượt đặt này không còn hiệu lực." }, { status: 409 });
@@ -83,7 +84,12 @@ export async function DELETE(_req: NextRequest, { params }: { params: Promise<{ 
     });
     if (second) return NextResponse.json({ error: "Hãy hủy lượt sân thứ hai (bạn giữ cho nhóm) trước." }, { status: 400 });
   }
-  await prisma.courtBooking.update({ where: { id }, data: { status: "CANCELLED", cancelledAt: new Date() } });
+  // Why someone else's booking was taken off: its owner sees it under "Lịch của tôi".
+  const reason = owner ? null : req.nextUrl.searchParams.get("reason")?.trim().slice(0, 200) || null;
+  await prisma.courtBooking.update({
+    where: { id },
+    data: { status: "CANCELLED", cancelledAt: new Date(), ...(reason ? { decisionNote: reason } : {}) },
+  });
   // Quy định IV.3: giving up an approved session less than 6 hours before is a violation (not in the first 15 minutes
   // after registering, so a mistake can be undone).
   const hoursLeft = (slotStartsAt(booking.date, booking.slot.startTime).getTime() - Date.now()) / 3600000;

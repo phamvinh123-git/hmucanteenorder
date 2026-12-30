@@ -52,6 +52,8 @@ const sections = (limits: Limits): { title: string; lines: string[] }[] => [
       "CLB, đội có lịch cố định: nộp đơn giấy theo mẫu của Liên chi đoàn (không đăng ký trên web) từ ngày 20 đến 25 hàng tháng cho tháng sau; đơn có hiệu lực khi Liên chi đoàn xác nhận và Phòng TC-HC-QT phê duyệt trước buổi đầu ít nhất 3 ngày. Hủy buổi: báo trước ít nhất 24 giờ.",
       `Cá nhân, nhóm (cầu lông, bóng bàn): mỗi ca từ ${limits.minPlayers} đến ${limits.maxPlayers} người; danh sách ghi họ tên, mã sinh viên, số điện thoại của người đại diện và người tham gia.`,
       `Cầu lông: ai đã có tên trong một ca thì không đánh ca khác trong ngày. Người đại diện được giữ ${BADMINTON_REP_COURTS} sân của cùng một ca.`,
+      "Cầu lông: mỗi người chỉ giữ 1 ca chưa chơi; chơi xong hoặc hủy mới đăng ký hay được ghi tên vào ca tiếp theo.",
+      "Cầu lông: đăng ký đúng quy định là được duyệt ngay; Liên chi đoàn hủy lượt sai.",
       `Bóng bàn: mỗi người tối đa ${limits.maxPerDay} ca liên tiếp một ngày.`,
       `Mỗi người tối đa ${limits.maxPerWeek} ca một tuần, tính cả ca mình đăng ký và ca được người khác ghi tên.`,
       "Bị ghi tên mà không tham gia: vào Lịch của tôi, bấm \"Tôi không tham gia\" trước giờ chơi.",

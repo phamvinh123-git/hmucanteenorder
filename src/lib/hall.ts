@@ -1,4 +1,5 @@
 import { addDays, differenceInCalendarDays, startOfDay } from "date-fns";
+import { localDateKey } from "@/lib/client-session-rules";
 import { prisma } from "@/lib/db";
 import { COURT_BOOK_DAYS_AHEAD, LIVE_STATUSES, slotStartsAt } from "@/lib/courts";
 import { DEFAULT_SETTINGS, INDIVIDUAL_KINDS, LATE_ARRIVAL_MINUTES, userPenalty, type Settings } from "@/lib/hall-rules";
@@ -130,3 +131,17 @@ export function lateMinutes(date: Date, startTime: string, checkinAt: Date | nul
 /** The start times of the badminton sessions on `day` among a person's week of bookings. */
 export const badmintonTimes = (week: { date: Date; startTime: string; kind: string }[], day: Date) =>
   week.filter((b) => b.kind === "BADMINTON" && b.date.getTime() === startOfDay(day).getTime()).map((b) => b.startTime);
+
+/** For each person, the badminton sessions they are named to play that have not ended yet, on any day. */
+export async function badmintonHeld(now = new Date()) {
+  const rows = await prisma.courtBooking.findMany({
+    where: { date: { gte: startOfDay(now) }, status: { in: LIVE_STATUSES }, court: { kind: "BADMINTON" } },
+    orderBy: { date: "asc" },
+    select: { date: true, userId: true, repPlays: true, members: true, slot: { select: { startTime: true, endTime: true } } },
+  });
+  const open = rows.filter((b) => slotStartsAt(b.date, b.slot.endTime) > now);
+  return (userId: string) =>
+    open
+      .filter((b) => (b.userId === userId && b.repPlays) || membersOf(b.members).some((m) => m.userId === userId))
+      .map((b) => ({ day: localDateKey(b.date), startTime: b.slot.startTime }));
+}

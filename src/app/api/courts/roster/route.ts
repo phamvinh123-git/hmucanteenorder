@@ -2,9 +2,9 @@ import { NextRequest, NextResponse } from "next/server";
 import { addDays, startOfDay } from "date-fns";
 import { prisma } from "@/lib/db";
 import { getSession } from "@/lib/auth";
-import { canInspectHall, LIVE_STATUSES, parseDayKey } from "@/lib/courts";
+import { canCoordinateHall, canInspectHall, LIVE_STATUSES, parseDayKey, slotStartsAt } from "@/lib/courts";
 import { hallSettings, lateMinutes, rosters } from "@/lib/hall";
-import { INDIVIDUAL_KINDS, limitsOf } from "@/lib/hall-rules";
+import { INDIVIDUAL_KINDS, isIndividualKind, limitsOf } from "@/lib/hall-rules";
 
 // For the student union and Đội Xung kích: who is registered on a day, and how many sessions each person has in
 // that week, counting both the ones they registered and the ones they are listed in.
@@ -20,7 +20,7 @@ export async function GET(req: NextRequest) {
     prisma.courtBooking.findMany({
       where: { date: day, status: { in: LIVE_STATUSES } },
       orderBy: [{ slot: { startTime: "asc" } }, { court: { sortOrder: "asc" } }],
-      include: { court: { select: { name: true } }, slot: true },
+      include: { court: { select: { name: true, kind: true } }, slot: true },
     }),
     prisma.courtBooking.findMany({
       where: { date: { gte: monday, lt: addDays(monday, 7) }, status: { in: LIVE_STATUSES }, court: { kind: { in: INDIVIDUAL_KINDS } } },
@@ -48,6 +48,7 @@ export async function GET(req: NextRequest) {
       court: b.court.name,
       time: `${b.slot.startTime} – ${b.slot.endTime}`,
       status: b.status,
+      canCancel: canCoordinateHall(session.roles) && isIndividualKind(b.court.kind) && slotStartsAt(b.date, b.slot.endTime) > new Date(),
       people: rosterOf(b),
       checkinPhotoId: b.checkinPhotoId,
       late: lateMinutes(b.date, b.slot.startTime, b.checkinAt),

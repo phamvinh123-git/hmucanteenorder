@@ -18,7 +18,7 @@ import {
 import { localDateKey } from "@/lib/client-session-rules";
 import { needsCaptain, openDaysLabel } from "@/lib/court-kinds";
 import { logActivity } from "@/lib/log";
-import { accountPhone, badmintonTimes, findPerson, hallSettings, membersOf, overlaps, penaltyOf, rosters, weekBookings, windowProblem, type Member } from "@/lib/hall";
+import { accountPhone, badmintonHeld, badmintonTimes, findPerson, hallSettings, membersOf, overlaps, penaltyOf, rosters, weekBookings, windowProblem, type Member } from "@/lib/hall";
 import { BADMINTON_REP_COURTS, badmintonProblem, INDIVIDUAL_KINDS, isIndividualKind, limitProblem, limitsOf, normPhone } from "@/lib/hall-rules";
 
 const bookingSelect = {
@@ -152,17 +152,19 @@ export async function POST(req: NextRequest) {
     }
     const bookingsOf = await weekBookings(day);
     const badminton = slot.court.kind === "BADMINTON";
+    const heldOf = badminton ? await badmintonHeld() : () => [];
+    const problemFor = (userId: string) =>
+      badminton ? badmintonProblem(localDateKey(day), slot.startTime, badmintonTimes(bookingsOf(userId), day), heldOf(userId)) : null;
     if (badminton) {
-      const held = await prisma.courtBooking.count({ where: { userId: session.userId, date: day, status: { in: LIVE_STATUSES }, court: { kind: "BADMINTON" } } });
-      if (held >= BADMINTON_REP_COURTS) {
+      const courts = await prisma.courtBooking.count({ where: { userId: session.userId, date: day, status: { in: LIVE_STATUSES }, court: { kind: "BADMINTON" } } });
+      if (courts >= BADMINTON_REP_COURTS) {
         return NextResponse.json({ error: `Người đại diện chỉ đăng ký tối đa ${BADMINTON_REP_COURTS} lượt sân cầu lông một ngày.` }, { status: 400 });
       }
       const mine = badmintonTimes(bookingsOf(session.userId), day);
-      if (mine.length > 0 && !mine.includes(slot.startTime)) {
-        return NextResponse.json({ error: `Bạn ${badmintonProblem(mine, slot.startTime)}` }, { status: 400 });
-      }
       // Already playing at this time on the other court: this one is held for others.
       repPlays = !mine.includes(slot.startTime);
+      const problem = repPlays ? problemFor(session.userId) : null;
+      if (problem) return NextResponse.json({ error: `Bạn ${problem}` }, { status: 400 });
     }
     const players = members.length + (repPlays ? 1 : 0);
     if (players < limits.minPlayers || players > limits.maxPlayers) {
@@ -173,7 +175,7 @@ export async function POST(req: NextRequest) {
     }
     for (const p of [...(repPlays ? [{ userId: session.userId, name: "" }] : []), ...members]) {
       const theirs = bookingsOf(p.userId);
-      const own = badminton ? badmintonProblem(badmintonTimes(theirs, day), slot.startTime) : null;
+      const own = problemFor(p.userId);
       if (own) return NextResponse.json({ error: `${p.name || "Bạn"} ${own}` }, { status: 400 });
       const problem = limitProblem(theirs, day, slot.startTime, limits);
       if (problem) return NextResponse.json({ error: p.name ? `${p.name}: ${problem.replace(/Bạn/g, "người này")}` : problem }, { status: 400 });

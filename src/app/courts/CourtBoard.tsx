@@ -6,7 +6,7 @@ import { localDateKey } from "@/lib/client-session-rules";
 import { COURT_KINDS, openDaysLabel, WEEKDAYS, type CourtKind, needsCaptain } from "@/lib/court-kinds";
 import HallMap from "./HallMap";
 import WeekPlan from "./WeekPlan";
-import { holderOf, DEFAULT_LIMITS, type Limits, badmintonProblem } from "@/lib/hall-rules";
+import { holderOf, DEFAULT_LIMITS, type Limits, type HeldSession, badmintonProblem } from "@/lib/hall-rules";
 import { btnGhost, btnPrimary, call, confirmCancel, dayOfKey, fmtKey, input, post, STATUS_LABEL, type Mode, type Status } from "./shared";
 
 type BoardSlot = {
@@ -109,9 +109,10 @@ type Member = {
   weekCount: number;
   maxPerWeek: number;
   badmintonTimes: string[];
+  badmintonHeld: HeldSession[];
 };
 type Me = {
-  self: { name: string; classCode: string | null; studentCode: string | null; phone: string | null; weekCount: number; badmintonTimes: string[] };
+  self: { name: string; classCode: string | null; studentCode: string | null; phone: string | null; weekCount: number; badmintonTimes: string[]; badmintonHeld: HeldSession[] };
   limits: Limits;
 };
 
@@ -214,10 +215,12 @@ export default function CourtBoard({ mode }: { mode: Mode }) {
   // Badminton: already playing at this time on the other court, so this one is held for others.
   const mine = court?.kind === "BADMINTON" ? (me?.self.badmintonTimes ?? []) : [];
   const second = !!slot && mine.includes(slot.startTime);
-  const otherSession = !!slot && court?.needsMembers && mine.length > 0 && !second ? badmintonProblem(mine, slot.startTime) : null;
+  const problemOf = (playing: string[], held: HeldSession[]) =>
+    court?.kind === "BADMINTON" && slot ? badmintonProblem(day, slot.startTime, playing, held) : null;
+  const otherSession = court?.needsMembers && !second ? problemOf(mine, me?.self.badmintonHeld ?? []) : null;
   const players = members.length + (second ? 0 : 1);
-  // Someone added who already plays that day.
-  const clash = court?.kind === "BADMINTON" && slot ? members.find((m) => badmintonProblem(m.badmintonTimes, slot.startTime)) : undefined;
+  // Someone added who may not play this session.
+  const clash = members.find((m) => problemOf(m.badmintonTimes, m.badmintonHeld));
   const phoneMissing = (!!me && !me.self.phone && !myPhone.trim()) || members.some((m) => !m.phone && !m.typedPhone.trim());
 
   /** Is the chosen sport lent out on this day? (Everything is "open" until the courts have loaded.) */
@@ -245,7 +248,7 @@ export default function CourtBoard({ mode }: { mode: Mode }) {
       setMembers((list) =>
         list.map((m) => {
           const fresh = rs.find((r) => r.ok && r.data.id === m.id)?.data;
-          return fresh ? { ...m, weekCount: fresh.weekCount, badmintonTimes: fresh.badmintonTimes } : m;
+          return fresh ? { ...m, weekCount: fresh.weekCount, badmintonTimes: fresh.badmintonTimes, badmintonHeld: fresh.badmintonHeld } : m;
         }),
       ),
     );
@@ -521,9 +524,9 @@ export default function CourtBoard({ mode }: { mode: Mode }) {
                   Danh sách đăng ký: {players} người (cần {limits.minPlayers}–{limits.maxPlayers}){second ? ", sân thứ hai của bạn" : ""}
                 </p>
                 {otherSession && <p className="mt-1 text-xs text-red-600">Bạn {otherSession}</p>}
-                {clash && slot && (
+                {clash && (
                   <p className="mt-1 text-xs text-red-600">
-                    {clash.name} {badmintonProblem(clash.badmintonTimes, slot.startTime)}
+                    {clash.name} {problemOf(clash.badmintonTimes, clash.badmintonHeld)}
                   </p>
                 )}
                 <table className="mt-1 w-full text-left text-xs">

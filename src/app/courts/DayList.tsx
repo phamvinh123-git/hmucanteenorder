@@ -12,6 +12,7 @@ type Day = {
     court: string;
     time: string;
     status: Status;
+    canCancel: boolean;
     people: Person[];
     checkinPhotoId: string | null;
     late: number;
@@ -46,6 +47,14 @@ export default function DayList() {
     load();
   }, [load]);
 
+  async function cancel(id: string) {
+    const reason = window.prompt("Hủy lượt đặt này. Lý do:");
+    if (reason === null) return;
+    const r = await call(`/api/courts/bookings/${id}?reason=${encodeURIComponent(reason)}`, { method: "DELETE" });
+    if (r.ok) load();
+    else setError(r.data.error ?? "Không hủy được.");
+  }
+
   return (
     <section className="rounded-2xl border border-slate-200 bg-white p-4 text-sm shadow-sm">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -61,6 +70,11 @@ export default function DayList() {
               <b>{s.court}</b> {s.time}
               <span className={`rounded-full px-2 py-0.5 text-xs ${STATUS_STYLE[s.status]}`}>{STATUS_LABEL[s.status]}</span>
               {s.late > 0 && <span className="rounded-full bg-red-50 px-2 py-0.5 text-xs text-red-700">Vào trễ {s.late} phút</span>}
+              {s.canCancel && (
+                <button onClick={() => cancel(s.id)} className="ml-auto text-xs font-medium text-red-600 underline">
+                  Hủy lượt
+                </button>
+              )}
             </p>
             <Roster people={s.people} />
             {(s.checkinPhotoId || s.checkoutPhotoId) && (
