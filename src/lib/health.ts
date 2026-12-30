@@ -237,15 +237,16 @@ export async function runHealthChecks(): Promise<Report> {
 }
 
 // ---------------------------------------------------------------------- cache and the daily record
-let cache: { at: number; report: Report } | null = null;
+const shared = globalThis as unknown as { healthCache?: { at: number; report: Report } };
 let running: Promise<Report> | null = null;
 
 /** The report, kept for 5 minutes (or computed again when `fresh`). */
 export async function getReport(fresh = false): Promise<Report> {
+  const cache = shared.healthCache;
   if (!fresh && cache && Date.now() - cache.at < CACHE_MS) return cache.report;
   running ??= runHealthChecks()
     .then((report) => {
-      cache = { at: Date.now(), report };
+      shared.healthCache = { at: Date.now(), report };
       return report;
     })
     .finally(() => {
@@ -287,6 +288,7 @@ export async function healthHistory(days = 14): Promise<DayRecord[]> {
  * last daily record, and a new report is made in the background for the next page.
  */
 export async function alertCount(): Promise<number> {
+  const cache = shared.healthCache;
   if (cache && Date.now() - cache.at < CACHE_MS * 2) return cache.report.alerts;
   void ensureDailyHealth().catch((err) => console.error("Daily health check failed", err));
   void getReport(true).catch(() => {});

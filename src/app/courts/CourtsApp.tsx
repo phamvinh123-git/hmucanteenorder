@@ -25,7 +25,7 @@ type Booking = {
 };
 /** `mine`: I registered it; otherwise someone else listed me. */
 type MyBooking = Booking & { mine: boolean; owner: string; others: string[] };
-type PendingBooking = Booking & { user: { name: string; phone: string; major: string | null; className: string | null }; people: Person[] };
+type PendingBooking = Booking & { user: { name: string; phone: string; major: string | null; className: string | null }; people: Person[]; past: boolean };
 
 type ManageCourt = {
   id: string;
@@ -246,9 +246,13 @@ function Approvals() {
             <span className={`rounded-full px-2 py-0.5 text-xs ${STATUS_STYLE[b.status]}`}>{STATUS_LABEL[b.status]}</span>
           </p>
           <div className="mt-2 flex flex-wrap items-center gap-2">
-            <button onClick={() => decide(b.id, "approve")} disabled={busyId === b.id} className={btnPrimary}>
-              {b.status === "PENDING" && b.court.managerId ? "Duyệt & chuyển quản lý sân" : "Duyệt"}
-            </button>
+            {b.past ? (
+              <span className="rounded-full bg-amber-50 px-2 py-0.5 text-xs text-amber-700">Đã quá giờ</span>
+            ) : (
+              <button onClick={() => decide(b.id, "approve")} disabled={busyId === b.id} className={btnPrimary}>
+                {b.status === "PENDING" && b.court.managerId ? "Duyệt & chuyển quản lý sân" : "Duyệt"}
+              </button>
+            )}
             <input
               value={reasons[b.id] ?? ""}
               onChange={(e) => setReasons({ ...reasons, [b.id]: e.target.value })}

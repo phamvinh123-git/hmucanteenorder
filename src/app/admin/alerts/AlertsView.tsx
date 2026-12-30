@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
 import PageHeader from "@/components/PageHeader";
 import type { DayRecord, Report } from "@/lib/health";
 
@@ -10,6 +11,7 @@ const dayFmt = new Intl.DateTimeFormat("vi-VN", { weekday: "short", day: "2-digi
 
 /** The "Cảnh báo" page: what is unusual right now, refreshed by itself, and how the last days went. */
 export default function AlertsView({ initial, history: initialHistory }: { initial: Report; history: DayRecord[] }) {
+  const router = useRouter();
   const [report, setReport] = useState(initial);
   const [history, setHistory] = useState(initialHistory);
   const [busy, setBusy] = useState(false);
@@ -29,12 +31,13 @@ export default function AlertsView({ initial, history: initialHistory }: { initi
       setReport(data.report);
       setHistory(data.history);
       setError(null);
+      router.refresh();
     } catch {
       setError("Không kết nối được máy chủ.");
     } finally {
       setBusy(false);
     }
-  }, []);
+  }, [router]);
 
   // Refreshes by itself while the page is open.
   useEffect(() => {

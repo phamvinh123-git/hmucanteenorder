@@ -48,13 +48,15 @@ export async function GET(req: NextRequest) {
   if (scope === "pending") {
     if (!canApproveCourts(session.roles)) return NextResponse.json({ error: "Không có quyền duyệt." }, { status: 403 });
     const rows = await prisma.courtBooking.findMany({
-      where: { status: { in: ["PENDING", "UNION_APPROVED"] }, date: { gte: today } },
+      where: { status: { in: ["PENDING", "UNION_APPROVED"] } },
       orderBy: [{ date: "asc" }, { createdAt: "asc" }],
       select: { ...bookingSelect, user: { select: { name: true, phone: true, major: true, className: true } } },
     });
     const waiting = rows.filter((r) => canDecideStep(session, r.court, r.status));
     const rosterOf = await rosters(waiting);
-    return NextResponse.json(waiting.map((r) => ({ ...r, people: rosterOf(r) })));
+    const now = new Date();
+    // `past`: the session has started, so it can only be turned down.
+    return NextResponse.json(waiting.map((r) => ({ ...r, people: rosterOf(r), past: slotStartsAt(r.date, r.slot.startTime) <= now })));
   }
 
   const recent = await prisma.courtBooking.findMany({
