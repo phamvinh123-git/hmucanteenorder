@@ -10,7 +10,7 @@ import {
   generateSessionPlan,
   nextSlot,
 } from "@/lib/session-rules";
-import { localDateKey } from "@/lib/client-session-rules";
+import { localDateKey, CLOSED_DAYS, isClosedDay } from "@/lib/client-session-rules";
 import {
   ALL_DAY_LUNCH_DATES,
   OFFICER_MEAL_PRICE,
@@ -176,7 +176,7 @@ function nextFreeSlot(from: { date: Date; mealType: MealType }, pattern: MealPat
   let cursor = from;
   for (let i = 0; i < 800; i++) {
     cursor = nextSlot(cursor, pattern);
-    if (occupied.has(slotKey(cursor))) continue;
+    if (occupied.has(slotKey(cursor)) || isClosedDay(cursor.date)) continue;
     if (bookableOnly && !canBookSlot(cursor).ok) continue;
     return cursor;
   }
@@ -975,7 +975,7 @@ export async function compactStudentUpcoming(studentId: string, apply = true) {
       cursor = nextSlot(cursor, m.registration.mealPattern);
       if (compareSlots(cursor, m) >= 0) break;
       // Staff-side fix, so today counts until the meal itself is over (the students' own cutoff does not apply).
-      if (blocked.has(slotKey(cursor)) || mealTimeOver(cursor.date, cursor.mealType, now)) continue;
+      if (blocked.has(slotKey(cursor)) || isClosedDay(cursor.date) || mealTimeOver(cursor.date, cursor.mealType, now)) continue;
       target = cursor;
       break;
     }
@@ -1517,6 +1517,10 @@ export async function registerOfficerLunchesFor(params: { officerId: string; fro
   for (let d = from; d.getTime() <= to.getTime(); d = addDays(d, 1)) {
     const wd = d.getDay();
     if (wd === 0 || wd === 6) continue; // officers eat Monday to Friday only
+    if (isClosedDay(d)) {
+      skipped.push({ date: d, reason: "trường nghỉ" });
+      continue;
+    }
     if (mealTimeOver(d, "LUNCH", now)) {
       skipped.push({ date: d, reason: "đã qua" });
       continue;
@@ -1736,14 +1740,12 @@ export async function closeMealDay(params: { day: Date; apply: boolean }) {
 }
 
 /**
- * Days the school is closed (public holidays): the first time this code runs on or before such a day, every meal booked
+ * Each day of CLOSED_DAYS (client-session-rules): the first time this code runs on or before it, every meal booked
  * on it is cancelled, students get a make-up meal each and officers just lose the lunch (see closeMealDay). Add a day
- * here to have it done automatically; the "Nghỉ cả ngày" button does the same by hand. Each day is done once: it is
+ * there to have it done automatically; the "Nghỉ cả ngày" button does the same by hand. Each day is done once: it is
  * remembered in the activity log (action CLOSE_MEAL_DAY, same wording as the button), so a meal an admin later puts
  * back is left alone.
  */
-export const CLOSED_DAYS = [{ day: "2026-11-24", reason: "Ngày Văn hóa Việt Nam, trường nghỉ" }];
-
 // Next time the closure check may run: every few minutes while something is left, never again once all is done.
 let closedDaysNextTry = 0;
 

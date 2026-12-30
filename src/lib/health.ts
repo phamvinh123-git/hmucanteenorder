@@ -3,7 +3,8 @@ import { prisma } from "@/lib/db";
 import { logActivity } from "@/lib/log";
 import { localDateKey } from "@/lib/client-session-rules";
 import { needsCaptain } from "@/lib/court-kinds";
-import { CLOSED_DAYS, syncCompletedSessions } from "@/lib/meal-logic";
+import { syncCompletedSessions } from "@/lib/meal-logic";
+import { CLOSED_DAYS } from "@/lib/client-session-rules";
 
 // The "Cảnh báo" page of the admin: the whole database is scanned for anything unusual (double accounts, meals that do
 // not add up, court bookings that should not exist, signs of password guessing...). It runs whenever the page is open,

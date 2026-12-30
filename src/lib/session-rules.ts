@@ -1,5 +1,5 @@
 import { addDays, startOfDay } from "date-fns";
-import { localDateKey } from "@/lib/client-session-rules";
+import { isClosedDay, localDateKey } from "@/lib/client-session-rules";
 import { MealPattern, MealType, SessionStatus } from "@prisma/client";
 
 export const LUNCH_CUTOFF_HOUR = 8; // cancel lunch only before 08:00 same day
@@ -46,11 +46,9 @@ export function generateSessionPlan(
       ? { date: start, mealType: firstMeal }
       : { date: start, mealType: mealPattern === "LUNCH" ? "LUNCH" : "DINNER" };
 
-  for (let i = 0; i < totalSessions; i++) {
-    slots.push(cursor);
-    if (i < totalSessions - 1) {
-      cursor = nextSlot(cursor, mealPattern);
-    }
+  while (slots.length < totalSessions) {
+    if (!isClosedDay(cursor.date)) slots.push(cursor);
+    cursor = nextSlot(cursor, mealPattern);
   }
   return slots;
 }
@@ -134,6 +132,7 @@ export function canBookSlot(
   slot: { date: Date; mealType: MealType },
   now: Date = new Date(),
 ): { ok: boolean; reason?: string } {
+  if (isClosedDay(slot.date)) return { ok: false, reason: "Ngày này trường nghỉ, không có suất ăn." };
   if (
     slot.mealType === "LUNCH" &&
     ALL_DAY_LUNCH_BOOKING_DATES.includes(localDateKey(slot.date)) &&
@@ -152,5 +151,6 @@ export function canRestoreSession(
   if (session.status !== "CANCELLED") {
     return { ok: false, reason: "Buổi ăn này không ở trạng thái đã hủy." };
   }
+  if (isClosedDay(session.date)) return { ok: false, reason: "Ngày này trường nghỉ, không có suất ăn." };
   return withinCutoffWindow(session.date, session.mealType, now, "Buổi ăn đã qua, không thể khôi phục.");
 }

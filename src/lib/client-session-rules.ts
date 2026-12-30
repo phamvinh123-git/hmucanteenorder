@@ -27,6 +27,17 @@ export function localDateKey(d: Date) {
 }
 
 /**
+ * Days the school is closed (public holidays). Nothing can be booked on them, packages and make-up meals skip them,
+ * and meals already booked are cancelled automatically (students get a make-up meal, see syncClosedDays).
+ */
+export const CLOSED_DAYS = [
+  { day: "2026-11-24", reason: "Ngày Văn hóa Việt Nam, trường nghỉ" },
+  { day: "2027-01-01", reason: "Tết Dương lịch, trường nghỉ" },
+];
+export const isClosedDay = (date: Date) => CLOSED_DAYS.some((d) => d.day === localDateKey(date));
+const CLOSED_MESSAGE = "Ngày này trường nghỉ, không có suất ăn.";
+
+/**
  * One-off launch exception: on these days the dinner can still be cancelled until it is
  * marked finished (20:00) instead of the usual 14:00. Remove the date once it has passed.
  */
@@ -105,6 +116,7 @@ export function canBookSlot(
   slot: { date: Date; mealType: MealType },
   now: Date = new Date(),
 ): { ok: boolean; reason?: string } {
+  if (isClosedDay(slot.date)) return { ok: false, reason: CLOSED_MESSAGE };
   if (
     slot.mealType === "LUNCH" &&
     ALL_DAY_LUNCH_BOOKING_DATES.includes(localDateKey(slot.date)) &&
@@ -123,5 +135,6 @@ export function canRestoreSession(
   if (session.status !== "CANCELLED") {
     return { ok: false, reason: "Buổi ăn này không ở trạng thái đã hủy." };
   }
+  if (isClosedDay(session.date)) return { ok: false, reason: CLOSED_MESSAGE };
   return withinCutoffWindow(session.date, session.mealType, now, "Buổi ăn đã qua, không thể khôi phục.");
 }
