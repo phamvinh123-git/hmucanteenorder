@@ -56,12 +56,12 @@ export async function weekBookings(day: Date) {
   const monday = addDays(startOfDay(day), -((day.getDay() + 6) % 7));
   const rows = await prisma.courtBooking.findMany({
     where: { date: { gte: monday, lt: addDays(monday, 7) }, status: { in: LIVE_STATUSES }, court: { kind: { in: INDIVIDUAL_KINDS } } },
-    select: { date: true, userId: true, members: true, slot: { select: { startTime: true } } },
+    select: { date: true, userId: true, repPlays: true, members: true, slot: { select: { startTime: true } }, court: { select: { kind: true } } },
   });
   return (userId: string) =>
     rows
-      .filter((b) => b.userId === userId || membersOf(b.members).some((m) => m.userId === userId))
-      .map((b) => ({ date: b.date, startTime: b.slot.startTime }));
+      .filter((b) => (b.userId === userId && b.repPlays) || membersOf(b.members).some((m) => m.userId === userId))
+      .map((b) => ({ date: b.date, startTime: b.slot.startTime, kind: b.court.kind }));
 }
 
 export const overlaps = (a: { startTime: string; endTime: string }, b: { startTime: string; endTime: string }) =>
@@ -77,26 +77,30 @@ export async function ownPhotos(userId: string, ids: string[]) {
 /** An account's own number; the code that stands in for a missing one does not count. */
 export const accountPhone = (u: { phone: string; staffCode: string | null }) => (u.phone === u.staffCode ? null : u.phone);
 
-export type Person = { userId: string; name: string; code: string; classCode: string | null; phone: string | null; owner: boolean };
-type Listed = { userId: string; members: unknown; phone: string | null };
+export type Person = { userId: string; name: string; code: string; classCode: string | null; phone: string | null; owner: boolean; plays: boolean };
+type Listed = { userId: string; members: unknown; phone: string | null; repPlays?: boolean };
 
 /** The registration table of bookings: whoever registered first, then those playing with them. */
 export async function rosters(bookings: Listed[]) {
   const ids = [...new Set(bookings.flatMap((b) => [b.userId, ...membersOf(b.members).map((m) => m.userId)]))];
   const rows = await prisma.user.findMany({ where: { id: { in: ids } }, select: { id: true, name: true, phone: true, staffCode: true, classCode: true, className: true } });
   const users = new Map(rows.map((u) => [u.id, u]));
-  const person = (userId: string, typed: string | null, owner: boolean, name = "?"): Person => {
+  const person = (userId: string, typed: string | null, owner: boolean, name = "?", plays = true): Person => {
     const u = users.get(userId);
     return {
       userId,
       owner,
+      plays,
       name: u?.name ?? name,
       code: u ? (u.staffCode ?? u.phone) : "",
       classCode: u?.classCode ?? u?.className ?? null,
       phone: (u && accountPhone(u)) ?? typed,
     };
   };
-  return (b: Listed) => [person(b.userId, b.phone, true), ...membersOf(b.members).map((m) => person(m.userId, m.phone ?? null, false, m.name))];
+  return (b: Listed) => [
+    person(b.userId, b.phone, true, "?", b.repPlays ?? true),
+    ...membersOf(b.members).map((m) => person(m.userId, m.phone ?? null, false, m.name)),
+  ];
 }
 
 /** The number last written down for someone whose account has none: their own entry first, else a friend's. */
@@ -122,3 +126,7 @@ export function lateMinutes(date: Date, startTime: string, checkinAt: Date | nul
   const minutes = Math.floor((checkinAt.getTime() - slotStartsAt(date, startTime).getTime()) / 60000);
   return minutes > LATE_ARRIVAL_MINUTES ? minutes : 0;
 }
+
+/** The start times of the badminton sessions on `day` among a person's week of bookings. */
+export const badmintonTimes = (week: { date: Date; startTime: string; kind: string }[], day: Date) =>
+  week.filter((b) => b.kind === "BADMINTON" && b.date.getTime() === startOfDay(day).getTime()).map((b) => b.startTime);

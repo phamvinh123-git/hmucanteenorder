@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { getSession } from "@/lib/auth";
 import { canUseCourts, parseDayKey } from "@/lib/courts";
-import { accountPhone, hallSettings, weekBookings, writtenPhone } from "@/lib/hall";
+import { accountPhone, badmintonTimes, hallSettings, weekBookings, writtenPhone } from "@/lib/hall";
 import { CLUBS, clubStanding, limitsOf, userPenalty } from "@/lib/hall-rules";
 
 // What anyone using the hall may see: the contacts, the limits, their own record, and where the clubs stand.
@@ -27,6 +27,8 @@ export async function GET(req: NextRequest) {
       phone: accountPhone(user),
       suggestedPhone: accountPhone(user) ? null : await writtenPhone(session.userId),
       weekCount: week(session.userId).length,
+      // The badminton sessions already played that day.
+      badmintonTimes: badmintonTimes(week(session.userId), day),
     },
     limits: limitsOf(settings),
     unionContact: settings.unionContact,

@@ -18,8 +18,8 @@ import {
 import { localDateKey } from "@/lib/client-session-rules";
 import { needsCaptain, openDaysLabel } from "@/lib/court-kinds";
 import { logActivity } from "@/lib/log";
-import { accountPhone, findPerson, hallSettings, membersOf, overlaps, penaltyOf, rosters, weekBookings, windowProblem, type Member } from "@/lib/hall";
-import { INDIVIDUAL_KINDS, isIndividualKind, limitProblem, limitsOf, normPhone } from "@/lib/hall-rules";
+import { accountPhone, badmintonTimes, findPerson, hallSettings, membersOf, overlaps, penaltyOf, rosters, weekBookings, windowProblem, type Member } from "@/lib/hall";
+import { BADMINTON_REP_COURTS, badmintonProblem, INDIVIDUAL_KINDS, isIndividualKind, limitProblem, limitsOf, normPhone } from "@/lib/hall-rules";
 
 const bookingSelect = {
   id: true,
@@ -31,6 +31,7 @@ const bookingSelect = {
   members: true,
   phone: true,
   userId: true,
+  repPlays: true,
   checkinAt: true,
   checkoutPhotoId: true,
   court: { select: { name: true, kind: true, managerId: true, manager: { select: { name: true } } } },
@@ -67,9 +68,9 @@ export async function GET(req: NextRequest) {
   const rows = recent.filter((b) => b.userId === session.userId || membersOf(b.members).some((m) => m.userId === session.userId));
   const rosterOf = await rosters(rows);
   return NextResponse.json(
-    rows.map(({ members, phone, userId, ...b }) => {
+    rows.map(({ members, phone, userId, repPlays, ...b }) => {
       // Phone numbers stay with the coordinators: here only the names.
-      const people = rosterOf({ members, phone, userId });
+      const people = rosterOf({ members, phone, userId, repPlays });
       return { ...b, mine: userId === session.userId, owner: people[0].name, others: people.slice(1).map((x) => x.name) };
     }),
   );
@@ -118,6 +119,8 @@ export async function POST(req: NextRequest) {
   // The hall rules (badminton and table tennis): school priority, window, lock, group of 2-6, sessions per person.
   let members: Member[] | null = null;
   let contact: string | null = null;
+  // False for the representative's second court of the same badminton session.
+  let repPlays = true;
   if (isIndividualKind(slot.court.kind)) {
     const priority = (await prisma.hallBlock.findMany({ where: { date: day } })).find((x) => overlaps(slot, x));
     if (priority) return NextResponse.json({ error: `Giờ này nhà trường sử dụng nhà thi đấu: ${priority.reason}.` }, { status: 409 });
@@ -147,13 +150,32 @@ export async function POST(req: NextRequest) {
       if (!accountPhone(person) && !typed) return NextResponse.json({ error: `Hãy điền số điện thoại của ${person.name}.` }, { status: 400 });
       members.push({ userId: person.id, name: person.name, code: person.staffCode ?? person.phone, ...(typed ? { phone: typed } : {}) });
     }
-    const players = members.length + 1;
-    if (players < limits.minPlayers || players > limits.maxPlayers) {
-      return NextResponse.json({ error: `Mỗi ca đăng ký từ ${limits.minPlayers} đến ${limits.maxPlayers} người (tính cả bạn).` }, { status: 400 });
-    }
     const bookingsOf = await weekBookings(day);
-    for (const p of [{ userId: session.userId, name: "" }, ...members]) {
-      const problem = limitProblem(bookingsOf(p.userId), day, slot.startTime, limits);
+    const badminton = slot.court.kind === "BADMINTON";
+    if (badminton) {
+      const held = await prisma.courtBooking.count({ where: { userId: session.userId, date: day, status: { in: LIVE_STATUSES }, court: { kind: "BADMINTON" } } });
+      if (held >= BADMINTON_REP_COURTS) {
+        return NextResponse.json({ error: `Người đại diện chỉ đăng ký tối đa ${BADMINTON_REP_COURTS} lượt sân cầu lông một ngày.` }, { status: 400 });
+      }
+      const mine = badmintonTimes(bookingsOf(session.userId), day);
+      if (mine.length > 0 && !mine.includes(slot.startTime)) {
+        return NextResponse.json({ error: `Bạn ${badmintonProblem(mine, slot.startTime)}` }, { status: 400 });
+      }
+      // Already playing at this time on the other court: this one is held for others.
+      repPlays = !mine.includes(slot.startTime);
+    }
+    const players = members.length + (repPlays ? 1 : 0);
+    if (players < limits.minPlayers || players > limits.maxPlayers) {
+      return NextResponse.json(
+        { error: `Mỗi sân đăng ký từ ${limits.minPlayers} đến ${limits.maxPlayers} người${repPlays ? " (tính cả bạn)" : " (không tính bạn, bạn đánh ở sân kia)"}.` },
+        { status: 400 },
+      );
+    }
+    for (const p of [...(repPlays ? [{ userId: session.userId, name: "" }] : []), ...members]) {
+      const theirs = bookingsOf(p.userId);
+      const own = badminton ? badmintonProblem(badmintonTimes(theirs, day), slot.startTime) : null;
+      if (own) return NextResponse.json({ error: `${p.name || "Bạn"} ${own}` }, { status: 400 });
+      const problem = limitProblem(theirs, day, slot.startTime, limits);
       if (problem) return NextResponse.json({ error: p.name ? `${p.name}: ${problem.replace(/Bạn/g, "người này")}` : problem }, { status: 400 });
     }
   }
@@ -174,6 +196,7 @@ export async function POST(req: NextRequest) {
         status,
         ...(members ? { members } : {}),
         phone: contact,
+        repPlays,
         ...(status === "APPROVED" ? { decidedAt: new Date() } : {}),
       },
       select: { id: true, status: true },

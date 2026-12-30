@@ -4,6 +4,7 @@ import Hint from "@/components/Hint";
 import { useCallback, useEffect, useState } from "react";
 import {
   CLUB_POINTS,
+  BADMINTON_REP_COURTS,
   DEFAULT_LIMITS,
   FREE_CANCEL_HOURS,
   LATE_ARRIVAL_MINUTES,
@@ -50,7 +51,9 @@ const sections = (limits: Limits): { title: string; lines: string[] }[] => [
     lines: [
       "CLB, đội có lịch cố định: nộp đơn giấy theo mẫu của Liên chi đoàn (không đăng ký trên web) từ ngày 20 đến 25 hàng tháng cho tháng sau; đơn có hiệu lực khi Liên chi đoàn xác nhận và Phòng TC-HC-QT phê duyệt trước buổi đầu ít nhất 3 ngày. Hủy buổi: báo trước ít nhất 24 giờ.",
       `Cá nhân, nhóm (cầu lông, bóng bàn): mỗi ca từ ${limits.minPlayers} đến ${limits.maxPlayers} người; danh sách ghi họ tên, mã sinh viên, số điện thoại của người đại diện và người tham gia.`,
-      `Mỗi người tối đa ${limits.maxPerDay} ca liên tiếp một ngày và ${limits.maxPerWeek} ca một tuần, tính cả ca mình đăng ký và ca được người khác ghi tên.`,
+      `Cầu lông: ai đã có tên trong một ca thì không đánh ca khác trong ngày. Người đại diện được giữ ${BADMINTON_REP_COURTS} sân của cùng một ca.`,
+      `Bóng bàn: mỗi người tối đa ${limits.maxPerDay} ca liên tiếp một ngày.`,
+      `Mỗi người tối đa ${limits.maxPerWeek} ca một tuần, tính cả ca mình đăng ký và ca được người khác ghi tên.`,
       "Bị ghi tên mà không tham gia: vào Lịch của tôi, bấm \"Tôi không tham gia\" trước giờ chơi.",
       `Hủy ca trên web trước ít nhất ${FREE_CANCEL_HOURS} giờ; hủy khi còn dưới ${LATE_CANCEL_HOURS} giờ là một vi phạm.`,
       "Người đại diện chịu trách nhiệm về cả nhóm.",

@@ -24,7 +24,7 @@ export async function GET(req: NextRequest) {
     }),
     prisma.courtBooking.findMany({
       where: { date: { gte: monday, lt: addDays(monday, 7) }, status: { in: LIVE_STATUSES }, court: { kind: { in: INDIVIDUAL_KINDS } } },
-      select: { userId: true, members: true, phone: true },
+      select: { userId: true, members: true, phone: true, repPlays: true },
     }),
     hallSettings(),
   ]);
@@ -32,7 +32,7 @@ export async function GET(req: NextRequest) {
 
   const count = new Map<string, { name: string; code: string; phone: string | null; owner: number; joined: number }>();
   for (const b of week) {
-    for (const p of rosterOf(b)) {
+    for (const p of rosterOf(b).filter((x) => x.plays)) {
       const c = count.get(p.userId) ?? { name: p.name, code: p.code, phone: p.phone, owner: 0, joined: 0 };
       if (p.owner) c.owner++;
       else c.joined++;

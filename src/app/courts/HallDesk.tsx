@@ -15,7 +15,7 @@ type Inspection = { id: string; note: string; area: string | null; condition: st
 const NUMBER_SETTINGS: { key: SettingKey; label: string; min: number; max: number }[] = [
   { key: "minPlayers", label: "Số người tối thiểu một ca", min: 1, max: 30 },
   { key: "maxPlayers", label: "Số người tối đa một ca", min: 1, max: 30 },
-  { key: "maxPerDay", label: "Ca liên tiếp tối đa một ngày (mỗi người)", min: 1, max: 6 },
+  { key: "maxPerDay", label: "Bóng bàn: ca liên tiếp tối đa một ngày", min: 1, max: 6 },
   { key: "maxPerWeek", label: "Ca tối đa một tuần (mỗi người)", min: 1, max: 30 },
   { key: "maxDaysAhead", label: "Được đăng ký trước tối đa (ngày)", min: 1, max: 14 },
   { key: "minDaysAhead", label: "Phải đăng ký trước ít nhất (ngày, 0 là trong ngày)", min: 0, max: 14 },

@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getSession } from "@/lib/auth";
 import { canUseCourts, parseDayKey } from "@/lib/courts";
-import { accountPhone, findPerson, hallSettings, penaltyOf, weekBookings, writtenPhone } from "@/lib/hall";
+import { accountPhone, badmintonTimes, findPerson, hallSettings, penaltyOf, weekBookings, writtenPhone } from "@/lib/hall";
 import { limitsOf } from "@/lib/hall-rules";
 
 // Who a code or phone number belongs to: fills in the registration table (name, class, mã sinh viên, phone) for
@@ -25,6 +25,7 @@ export async function GET(req: NextRequest) {
     suggestedPhone: phone ? null : await writtenPhone(person.id),
     me: person.id === session.userId,
     weekCount: week(person.id).length,
+    badmintonTimes: badmintonTimes(week(person.id), day),
     maxPerWeek: limitsOf(settings).maxPerWeek,
     lockedUntil: penalty.lockedUntil,
   });

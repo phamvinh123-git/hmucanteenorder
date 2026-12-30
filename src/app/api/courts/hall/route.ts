@@ -60,7 +60,7 @@ export async function GET() {
         checkinPhotoId: b.checkinPhotoId,
         late: lateMinutes(b.date, b.slot.startTime, b.checkinAt),
         photoId: b.checkoutPhotoId,
-        short: rosterOf(b).length < limitsOf(settings).minPlayers,
+        short: rosterOf(b).filter((p) => p.plays).length < limitsOf(settings).minPlayers,
         recorded: violations.filter((v) => v.bookingId === b.id).map((v) => ({ type: v.type, userId: v.userId })),
       })),
     violations: violations.slice(0, 60).map((v) => {

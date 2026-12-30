@@ -75,6 +75,14 @@ export async function DELETE(_req: NextRequest, { params }: { params: Promise<{ 
     return NextResponse.json({ error: "Ca này đã bắt đầu, không hủy được." }, { status: 400 });
   }
 
+  // The court held for others goes first: otherwise nobody responsible would be playing at that time.
+  if (owner && !manager && booking.repPlays) {
+    const second = await prisma.courtBooking.findFirst({
+      where: { userId: booking.userId, date: booking.date, repPlays: false, status: { in: LIVE_STATUSES }, slot: { startTime: booking.slot.startTime } },
+      select: { id: true },
+    });
+    if (second) return NextResponse.json({ error: "Hãy hủy lượt sân thứ hai (bạn giữ cho nhóm) trước." }, { status: 400 });
+  }
   await prisma.courtBooking.update({ where: { id }, data: { status: "CANCELLED", cancelledAt: new Date() } });
   // Quy định IV.3: giving up an approved session less than 6 hours before is a violation (not in the first 15 minutes
   // after registering, so a mistake can be undone).

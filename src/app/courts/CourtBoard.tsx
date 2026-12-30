@@ -6,7 +6,7 @@ import { localDateKey } from "@/lib/client-session-rules";
 import { COURT_KINDS, openDaysLabel, WEEKDAYS, type CourtKind, needsCaptain } from "@/lib/court-kinds";
 import HallMap from "./HallMap";
 import WeekPlan from "./WeekPlan";
-import { holderOf, DEFAULT_LIMITS, type Limits } from "@/lib/hall-rules";
+import { holderOf, DEFAULT_LIMITS, type Limits, badmintonProblem } from "@/lib/hall-rules";
 import { btnGhost, btnPrimary, call, confirmCancel, dayOfKey, fmtKey, input, post, STATUS_LABEL, type Mode, type Status } from "./shared";
 
 type BoardSlot = {
@@ -108,9 +108,10 @@ type Member = {
   code: string;
   weekCount: number;
   maxPerWeek: number;
+  badmintonTimes: string[];
 };
 type Me = {
-  self: { name: string; classCode: string | null; studentCode: string | null; phone: string | null; weekCount: number };
+  self: { name: string; classCode: string | null; studentCode: string | null; phone: string | null; weekCount: number; badmintonTimes: string[] };
   limits: Limits;
 };
 
@@ -210,7 +211,13 @@ export default function CourtBoard({ mode }: { mode: Mode }) {
   const court = kindCourts.find((c) => c.id === courtId) ?? kindCourts.find((c) => c.open) ?? kindCourts[0] ?? null;
   const slot = court?.slots.find((s) => s.id === slotId) ?? null;
   const limits = me?.limits ?? DEFAULT_LIMITS;
-  const players = members.length + 1;
+  // Badminton: already playing at this time on the other court, so this one is held for others.
+  const mine = court?.kind === "BADMINTON" ? (me?.self.badmintonTimes ?? []) : [];
+  const second = !!slot && mine.includes(slot.startTime);
+  const otherSession = !!slot && court?.needsMembers && mine.length > 0 && !second ? badmintonProblem(mine, slot.startTime) : null;
+  const players = members.length + (second ? 0 : 1);
+  // Someone added who already plays that day.
+  const clash = court?.kind === "BADMINTON" && slot ? members.find((m) => badmintonProblem(m.badmintonTimes, slot.startTime)) : undefined;
   const phoneMissing = (!!me && !me.self.phone && !myPhone.trim()) || members.some((m) => !m.phone && !m.typedPhone.trim());
 
   /** Is the chosen sport lent out on this day? (Everything is "open" until the courts have loaded.) */
@@ -235,7 +242,12 @@ export default function CourtBoard({ mode }: { mode: Mode }) {
     setNotice(null);
     setError(null);
     Promise.all(members.map((m) => lookup(m.code, k))).then((rs) =>
-      setMembers((list) => list.map((m) => ({ ...m, weekCount: rs.find((r) => r.ok && r.data.id === m.id)?.data.weekCount ?? m.weekCount }))),
+      setMembers((list) =>
+        list.map((m) => {
+          const fresh = rs.find((r) => r.ok && r.data.id === m.id)?.data;
+          return fresh ? { ...m, weekCount: fresh.weekCount, badmintonTimes: fresh.badmintonTimes } : m;
+        }),
+      ),
     );
   }
 
@@ -506,8 +518,14 @@ export default function CourtBoard({ mode }: { mode: Mode }) {
             {court.needsMembers && (
               <div className="mt-2 rounded-2xl bg-slate-50 p-2 text-sm">
                 <p className="text-xs font-medium text-slate-600">
-                  Danh sách đăng ký: {players} người (cần {limits.minPlayers}–{limits.maxPlayers})
+                  Danh sách đăng ký: {players} người (cần {limits.minPlayers}–{limits.maxPlayers}){second ? ", sân thứ hai của bạn" : ""}
                 </p>
+                {otherSession && <p className="mt-1 text-xs text-red-600">Bạn {otherSession}</p>}
+                {clash && slot && (
+                  <p className="mt-1 text-xs text-red-600">
+                    {clash.name} {badmintonProblem(clash.badmintonTimes, slot.startTime)}
+                  </p>
+                )}
                 <table className="mt-1 w-full text-left text-xs">
                   <thead className="text-slate-400">
                     <tr>
@@ -524,7 +542,7 @@ export default function CourtBoard({ mode }: { mode: Mode }) {
                         <td className="py-1 pr-1.5">
                           {me.self.name}
                           <span className="block text-slate-400">
-                            <span className="font-semibold text-red-700">Đại diện</span> · {me.self.weekCount}/{limits.maxPerWeek} ca
+                            <span className="font-semibold text-red-700">{second ? "Đại diện (đánh sân kia)" : "Đại diện"}</span> · {me.self.weekCount}/{limits.maxPerWeek} ca
                           </span>
                         </td>
                         <td className="py-1 pr-1.5">{me.self.classCode ?? "—"}</td>
@@ -588,7 +606,7 @@ export default function CourtBoard({ mode }: { mode: Mode }) {
                 placeholder={court.needsApplication ? "Nội dung đơn: tên CLB, số người, mục đích (bắt buộc)" : "Ghi chú / mục đích (không bắt buộc)"}
                 className={`${input} min-w-48 flex-1`}
               />
-              <button onClick={book} disabled={busy || (court.needsApplication && !note.trim()) || (court.needsMembers && (players < limits.minPlayers || phoneMissing))} className={`${btnPrimary} rounded-full px-6 py-2`}>
+              <button onClick={book} disabled={busy || (court.needsApplication && !note.trim()) || (court.needsMembers && (players < limits.minPlayers || phoneMissing || !!otherSession || !!clash))} className={`${btnPrimary} rounded-full px-6 py-2`}>
                 {busy ? "Đang gửi..." : court.startsAs === "APPROVED" ? "Đặt sân ngay" : court.needsApplication ? "Nộp đơn" : "Gửi yêu cầu"}
               </button>
               <button onClick={() => setSlotId(null)} className={`${btnGhost} rounded-full`}>

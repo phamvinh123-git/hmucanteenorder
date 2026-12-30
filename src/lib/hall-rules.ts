@@ -11,6 +11,9 @@ export const MAX_PLAYERS = 6;
 /** Mục II.2: sessions one person may register (two in a day must follow each other). */
 export const MAX_PER_DAY = 2;
 export const MAX_PER_WEEK = 4;
+/** Badminton: one session a day for anyone named, and a representative may hold this many courts of that session. */
+export const BADMINTON_PER_DAY = 1;
+export const BADMINTON_REP_COURTS = 2;
 /** Mục II.2: cancel at least this long before; later than LATE_CANCEL_HOURS before it is a violation (Mục IV.3). */
 export const FREE_CANCEL_HOURS = 12;
 export const LATE_CANCEL_HOURS = 6;
@@ -140,6 +143,18 @@ export function limitProblem(mine: { date: Date; startTime: string }[], date: Da
   const week = mondayOf(date).getTime();
   if (mine.filter((b) => mondayOf(b.date).getTime() === week).length >= limits.maxPerWeek) return `Mỗi người được đăng ký tối đa ${limits.maxPerWeek} ca một tuần.`;
   return null;
+}
+
+/**
+ * Badminton's own rules, checked before the general ones. `playing`: the start times of the badminton sessions the
+ * person is already named to play that day. Returns why they may not play at `startTime`, or null.
+ */
+export function badmintonProblem(playing: string[], startTime: string) {
+  if (playing.length < BADMINTON_PER_DAY) return null;
+  const at = `${Number(playing[0].slice(0, 2))}h`;
+  return playing.includes(startTime)
+    ? `đã có tên trên một sân khác lúc ${at}.`
+    : `đã có tên trong ca ${at}, mỗi người chỉ đánh ${BADMINTON_PER_DAY} ca cầu lông một ngày.`;
 }
 
 /** Defaults of the settings the Liên chi đoàn can change. */

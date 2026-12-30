@@ -1,4 +1,4 @@
-export type Person = { userId: string; name: string; code: string; classCode: string | null; phone: string | null; owner: boolean };
+export type Person = { userId: string; name: string; code: string; classCode: string | null; phone: string | null; owner: boolean; plays: boolean };
 
 /** The registration table of one session: the representative first, then the others playing. */
 export default function Roster({ people }: { people: Person[] }) {
@@ -17,7 +17,7 @@ export default function Roster({ people }: { people: Person[] }) {
           <tr key={p.userId}>
             <td className="py-1 pr-2">
               {p.name}
-              {p.owner && <span className="block text-[10px] font-semibold text-red-700">Đại diện</span>}
+              {p.owner && <span className="block text-[10px] font-semibold text-red-700">Đại diện{p.plays ? "" : " (đánh sân kia)"}</span>}
             </td>
             <td className="py-1 pr-2">{p.classCode ?? "—"}</td>
             <td className="py-1 pr-2 whitespace-nowrap tabular-nums">{p.code}</td>

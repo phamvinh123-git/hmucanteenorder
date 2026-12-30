@@ -159,6 +159,8 @@ model CourtBooking {
   /// Photo taken on arrival, and when it was first sent.
   checkinPhotoId  String?
   checkinAt       DateTime?
+  /// False for a representative's second court of the same session: they are responsible for it but play on the first.
+  repPlays        Boolean   @default(true)
   /// The registering person's contact number, when the account has none of its own.
   phone           String?
 
